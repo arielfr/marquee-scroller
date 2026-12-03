@@ -47,7 +47,7 @@ SOFTWARE.
 #include <Max72xxPanel.h> // --> https://github.com/markruys/arduino-Max72xxPanel
 #include <pgmspace.h>
 #include "OpenWeatherMapClient.h"
-#include "TimeDB.h"
+#include "TimeFormat.h"
 #include "NewsApiClient.h" 
 #include "OctoPrintClient.h"
 #include "BitcoinApiClient.h"
@@ -56,7 +56,7 @@ SOFTWARE.
 // Start Settings
 //******************************
 
-String TIMEDBKEY = ""; // Your API Key from https://timezonedb.com/register
+String TIME_ZONE = DEFAULT_TIME_ZONE; // Time zone id from TimeFormat.cpp (time comes from NTP) -- managed in the Web Interface
 String APIKEY = ""; // Your API Key from http://openweathermap.org/
 // Default City Location (use http://openweathermap.org/find to find city ID)
 int CityIDs[] = { 3435910 }; //Only USE ONE for weather marquee

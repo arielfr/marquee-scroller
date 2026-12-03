@@ -58,14 +58,11 @@ int spacer = 1;  // dots between letters
 int width = 5 + spacer; // The font width is 5 pixels + spacer
 Max72xxPanel matrix = Max72xxPanel(pinCS, numberOfHorizontalDisplays, numberOfVerticalDisplays);
 String Wide_Clock_Style = "1";  //1="hh:mm Temp", 2="hh:mm:ss", 3="hh:mm"
-float UtcOffset;  //time zone offsets that correspond with the CityID above (offset from GMT)
 
 // Time
-TimeDB TimeDB("");
 String lastMinute = "xx";
 int displayRefreshCount = 1;
 long lastEpoch = 0;
-long firstEpoch = 0;
 long displayOffEpoch = 0;
 boolean displayOn = true;
 
@@ -112,8 +109,8 @@ static const char WEB_ACTION3[] PROGMEM = "</a><a class='w3-bar-item w3-button' 
                        "<a class='w3-bar-item w3-button' href='https://github.com/Qrome/marquee-scroller' target='_blank'><i class='fas fa-question-circle'></i> About</a>";
 
 static const char CHANGE_FORM1[] PROGMEM = "<form class='w3-container' action='/locations' method='get'><h2>Configure:</h2>"
-                      "<label>TimeZone DB API Key (get from <a href='https://timezonedb.com/register' target='_BLANK'>here</a>)</label>"
-                      "<input class='w3-input w3-border w3-margin-bottom' type='text' name='TimeZoneDB' value='%TIMEDBKEY%' maxlength='60'>"
+                      "<p><label>Time Zone (time is synced over the Internet with NTP)</label><br>"
+                      "<select class='w3-option w3-padding w3-margin-bottom' name='timezone'>%TZOPTIONS%</select></p>"
                       "<label>OpenWeatherMap API Key (get from <a href='https://openweathermap.org/' target='_BLANK'>here</a>)</label>"
                       "<input class='w3-input w3-border w3-margin-bottom' type='text' name='openWeatherMapApiKey' value='%WEATHERKEY%' maxlength='70'>"
                       "<p><label>%CITYNAME1% (<a href='http://openweathermap.org/find' target='_BLANK'><i class='fas fa-search'></i> Search for Latitude & Longitude</a>)</label>"
@@ -264,6 +261,10 @@ void setup() {
     delay(5000);
   }
 
+  // Time comes from NTP; the zone rules (incl. daylight saving) were applied by readCityIds()
+  startNtpClock();
+  Serial.println("Hora NTP " + String(clockIsSet() ? "sincronizada" : "pendiente") + " (" + timeZoneLabel(TIME_ZONE) + ")");
+
   // print the received signal strength:
   Serial.print("Signal Strength (RSSI): ");
   Serial.print(getWifiQuality());
@@ -341,8 +342,8 @@ void loop() {
   }
   checkDisplay(); // this will see if we need to turn it on or off for night mode.
 
-  if (lastMinute != TimeDB.zeroPad(minute())) {
-    lastMinute = TimeDB.zeroPad(minute());
+  if (lastMinute != zeroPad(minute())) {
+    lastMinute = zeroPad(minute());
 
     if (weatherClient.getError() != "") {
       scrollMessage(weatherClient.getError());
@@ -377,8 +378,8 @@ void loop() {
       msg += " ";
 
       if (SHOW_DATE) {
-        msg += TimeDB.getDayName() + ", ";
-        msg += TimeDB.getMonthName() + " " + day() + "  ";
+        msg += dayName() + ", ";
+        msg += monthName() + " " + day() + "  ";
       }
       
       if (SHOW_CITY) {
@@ -440,7 +441,7 @@ void loop() {
       currentTime += timeSpacer + currentTemp + getTempSymbol();
     }
     if (Wide_Clock_Style == "2") {
-      currentTime += secondsIndicator(false) + TimeDB.zeroPad(second());
+      currentTime += secondsIndicator(false) + zeroPad(second());
       matrix.fillScreen(LOW); // show black
     }
     if (Wide_Clock_Style == "3") {
@@ -461,10 +462,13 @@ void loop() {
 }
 
 String hourMinutes(boolean isRefresh) {
+  if (!clockIsSet()) {
+    return "--:--";  // NTP has not answered yet: never show a made-up time
+  }
   if (IS_24HOUR) {
-    return hour() + secondsIndicator(isRefresh) + TimeDB.zeroPad(minute());
+    return hour() + secondsIndicator(isRefresh) + zeroPad(minute());
   } else {
-    return hourFormat12() + secondsIndicator(isRefresh) + TimeDB.zeroPad(minute());
+    return hourFormat12() + secondsIndicator(isRefresh) + zeroPad(minute());
   }
 }
 
@@ -524,7 +528,7 @@ void handleSaveOctoprint() {
 }
 
 void handleLocations() {
-  TIMEDBKEY = argText("TimeZoneDB");
+  TIME_ZONE = argText("timezone");
   APIKEY = argText("openWeatherMapApiKey");
   LATITUDE = argText("latitude");
   LONGITUDE = argText("longitude");
@@ -699,7 +703,11 @@ void handleConfigure() {
   sendHeader();
 
   String form = FPSTR(CHANGE_FORM1);
-  form.replace("%TIMEDBKEY%", TIMEDBKEY);
+  // The time zone <option> list is big: send what comes before it, then the list in pieces.
+  int tzOptionsAt = form.indexOf("%TZOPTIONS%");
+  server.sendContent(form.substring(0, tzOptionsAt));
+  writeTimeZoneOptions(TIME_ZONE, sendWebChunk);
+  form.remove(0, tzOptionsAt + strlen("%TZOPTIONS%"));
   form.replace("%WEATHERKEY%", APIKEY);
 
 
@@ -817,7 +825,7 @@ void getWeatherData() //client function to send/receive GET request data.
 
   if (displayOn) {
     // only pull the weather data if display is on
-    if (firstEpoch != 0) {
+    if (clockIsSet()) {
       centerPrint(hourMinutes(true), true);
     } else {
       centerPrint("...");
@@ -833,25 +841,8 @@ void getWeatherData() //client function to send/receive GET request data.
     }
   }
 
-  Serial.println("Actualizando hora...");
-  //Update the Time
-  matrix.drawPixel(0, 4, HIGH);
-  matrix.drawPixel(0, 3, HIGH);
-  matrix.drawPixel(0, 2, HIGH);
-  Serial.println("Tamaño de Matrix:" + String(matrix.width()));
-  matrix.write();
-  TimeDB.updateConfig(TIMEDBKEY, weatherClient.getLat(0), weatherClient.getLon(0));
-  time_t currentTime = TimeDB.getTime();
-  if(currentTime > 5000 || firstEpoch == 0) {
-    setTime(currentTime);
-  } else {
-    Serial.println("Hora actualizada exitosamente");
-  }
+  // The time itself is kept in sync by NTP in the background (see TimeFormat.cpp)
   lastEpoch = now();
-  if (firstEpoch == 0) {
-    firstEpoch = now();
-    Serial.println("firstEpoch is: " + String(firstEpoch));
-  }
 
   if (NEWS_ENABLED && displayOn) {
     matrix.drawPixel(0, 2, HIGH);
@@ -972,7 +963,7 @@ void displayWeatherData() {
     temperature.remove(temperature.indexOf(".") + 2);
   }
 
-  String time = TimeDB.getDayName() + ", " + TimeDB.getMonthName() + " " + day() + ", " + hourFormat12() + ":" + TimeDB.zeroPad(minute()) + " " + TimeDB.getAmPm();
+  String time = dayName() + ", " + monthName() + " " + day() + ", " + hourFormat12() + ":" + zeroPad(minute()) + " " + amPm();
 
   Serial.println(weatherClient.getCity(0));
   Serial.println(weatherClient.getCondition(0));
@@ -980,9 +971,6 @@ void displayWeatherData() {
   Serial.println(temperature);
   Serial.println(time);
 
-  if (TIMEDBKEY == "") {
-    html += "<p>Please <a href='/configure'>Configure TimeZoneDB</a> with API key.</p>";
-  }
 
   if (weatherClient.getCity(0) == "") {
     html += "<p>Please <a href='/configure'>Configure Weather</a> API</p>";
@@ -1171,7 +1159,10 @@ void checkDisplay() {
   if (timeDisplayTurnsOn == "" || timeDisplayTurnsOff == "") {
     return; // nothing to do
   }
-  String currentTime = TimeDB.zeroPad(hour()) + ":" + TimeDB.zeroPad(minute());
+  if (!clockIsSet()) {
+    return; // without NTP time the schedule would be wrong
+  }
+  String currentTime = zeroPad(hour()) + ":" + zeroPad(minute());
 
   if (currentTime == timeDisplayTurnsOn && !displayOn) {
     Serial.println("La hora para prender el Display es: " + currentTime);
@@ -1194,7 +1185,7 @@ void writeCityIds() {
     Serial.println("Fallo al abrir el archivo");
   } else {
     Serial.println("Guardando configuraciones...");
-    f.println("TIMEDBKEY=" + TIMEDBKEY);
+    f.println("timeZone=" + TIME_ZONE);
     f.println("APIKEY=" + APIKEY);
     f.println("latitude=" + String(LATITUDE));
     f.println("longitude=" + String(LONGITUDE));
@@ -1245,10 +1236,10 @@ void readCityIds() {
   String line;
   while (fr.available()) {
     line = fr.readStringUntil('\n');
-    if (line.indexOf("TIMEDBKEY=") >= 0) {
-      TIMEDBKEY = line.substring(line.lastIndexOf("TIMEDBKEY=") + 10);
-      TIMEDBKEY.trim();
-      Serial.println("TIMEDBKEY: " + TIMEDBKEY);
+    if (line.indexOf("timeZone=") >= 0) {
+      TIME_ZONE = line.substring(line.lastIndexOf("timeZone=") + 9);
+      TIME_ZONE.trim();
+      Serial.println("timeZone=" + TIME_ZONE);
     }
     if (line.indexOf("APIKEY=") >= 0) {
       APIKEY = line.substring(line.lastIndexOf("APIKEY=") + 7);
@@ -1405,6 +1396,7 @@ void readCityIds() {
   }
   fr.close();
   sanitizeSettings();
+  TIME_ZONE = applyTimeZone(TIME_ZONE);  // unknown ids fall back to the default zone
   matrix.setIntensity(displayIntensity);
   newsClient.updateNewsClient(NEWS_API_KEY, NEWS_SOURCE);
   weatherClient.updateWeatherApiKey(APIKEY);
@@ -1469,6 +1461,11 @@ void centerPrint(String msg, boolean extraStuff) {
   matrix.print(msg);
 
   matrix.write();
+}
+
+// Sends one piece of an HTML page that is being streamed (chunked response).
+void sendWebChunk(const String& html) {
+  server.sendContent(html);
 }
 
 // Web form value without CR/LF, so a value can never add lines to conf.txt.
