@@ -64,6 +64,7 @@ String lastMinute = "xx";
 int displayRefreshCount = 1;
 long lastEpoch = 0;
 long displayOffEpoch = 0;
+int scheduledDisplayState = -1;  // night mode: 1 = on, 0 = off, -1 = not evaluated yet (apply right away)
 boolean displayOn = true;
 
 // News Client
@@ -546,6 +547,7 @@ void handleLocations() {
   marqueeMessage = decodeHtmlString(argText("marqueeMsg"));
   timeDisplayTurnsOn = decodeHtmlString(argText("startTime"));
   timeDisplayTurnsOff = decodeHtmlString(argText("endTime"));
+  scheduledDisplayState = -1;  // apply the new schedule right away
   displayIntensity = argText("ledintensity").toInt();
   minutesBetweenDataRefresh = argText("refresh").toInt();
   minutesBetweenScrolling = argText("refreshDisplay").toInt();
@@ -715,7 +717,7 @@ void handleConfigure() {
   if (weatherClient.getCity(0) != "") {
     cityName = weatherClient.getCity(0) + ", " + weatherClient.getCountry(0);
   }
-  form.replace("%CITYNAME1%", cityName);
+  form.replace("%CITYNAME1%", htmlEscape(cityName));
 
   // Set latitude and longitude
   form.replace("%LATITUDE%", LATITUDE);
@@ -903,7 +905,7 @@ void sendHeader() {
   html = "<nav class='w3-sidebar w3-bar-block w3-card' style='margin-top:88px' id='mySidebar'>";
   html += "<div class='w3-container w3-theme-d2'>";
   html += "<span onclick='closeSidebar()' class='w3-button w3-display-topright w3-large'><i class='fas fa-times'></i></span>";
-  html += "<div class='w3-left'><img src='http://openweathermap.org/img/w/" + weatherClient.getIcon(0) + ".png' alt='" + weatherClient.getDescription(0) + "'></div>";
+  html += "<div class='w3-left'><img src='http://openweathermap.org/img/w/" + htmlEscape(weatherClient.getIcon(0)) + ".png' alt='" + htmlEscape(weatherClient.getDescription(0)) + "'></div>";
   html += "<div class='w3-padding'>Menu</div></div>";
   server.sendContent(html);
 
@@ -975,18 +977,18 @@ void displayWeatherData() {
   if (weatherClient.getCity(0) == "") {
     html += "<p>Please <a href='/configure'>Configure Weather</a> API</p>";
     if (weatherClient.getError() != "") {
-      html += "<p>Weather Error: <strong>" + weatherClient.getError() + "</strong></p>";
+      html += "<p>Weather Error: <strong>" + htmlEscape(weatherClient.getError()) + "</strong></p>";
     }
   } else {
-    html += "<div class='w3-cell-row' style='width:100%'><h2>" + weatherClient.getCity(0) + ", " + weatherClient.getCountry(0) + "</h2></div><div class='w3-cell-row'>";
+    html += "<div class='w3-cell-row' style='width:100%'><h2>" + htmlEscape(weatherClient.getCity(0)) + ", " + htmlEscape(weatherClient.getCountry(0)) + "</h2></div><div class='w3-cell-row'>";
     html += "<div class='w3-cell w3-left w3-medium' style='width:120px'>";
-    html += "<img src='http://openweathermap.org/img/w/" + weatherClient.getIcon(0) + ".png' alt='" + weatherClient.getDescription(0) + "'><br>";
+    html += "<img src='http://openweathermap.org/img/w/" + htmlEscape(weatherClient.getIcon(0)) + ".png' alt='" + htmlEscape(weatherClient.getDescription(0)) + "'><br>";
     html += weatherClient.getHumidity(0) + "% Humidity<br>";
     html += weatherClient.getDirectionText(0) + " / " + weatherClient.getWind(0) + " <span class='w3-tiny'>" + getSpeedSymbol() + "</span> Wind<br>";
     html += weatherClient.getPressure(0) + " Pressure<br>";
     html += "</div>";
     html += "<div class='w3-cell w3-container' style='width:100%'><p>";
-    html += weatherClient.getCondition(0) + " (" + weatherClient.getDescription(0) + ")<br>";
+    html += htmlEscape(weatherClient.getCondition(0)) + " (" + htmlEscape(weatherClient.getDescription(0)) + ")<br>";
     html += temperature + " " + getTempSymbol() + "<br>";
     html += weatherClient.getHigh(0) + "/" + weatherClient.getLow(0) + " " + getTempSymbol() + "<br>";
     html += time + "<br>";
@@ -1002,11 +1004,11 @@ void displayWeatherData() {
   if (OCTOPRINT_ENABLED) {
     html = "<div class='w3-cell-row'>OctoPrint Status: ";
     if (printerClient.isPrinting()) {
-      html += printerClient.getState() + " " + printerClient.getFileName() + " (" + printerClient.getProgressCompletion() + "%)";
+      html += htmlEscape(printerClient.getState()) + " " + htmlEscape(printerClient.getFileName()) + " (" + printerClient.getProgressCompletion() + "%)";
     } else if (printerClient.isOperational()) {
-      html += printerClient.getState();
+      html += htmlEscape(printerClient.getState());
     } else if (printerClient.getError() != "") {
-      html += printerClient.getError();
+      html += htmlEscape(printerClient.getError());
     } else {
       html += "Not Connected";
     }
@@ -1029,8 +1031,8 @@ void displayWeatherData() {
       html = "";
     } else {
       for (int inx = 0; inx < 10; inx++) {
-        html = "<div class='w3-cell-row'><a href='" + newsClient.getUrl(inx) + "' target='_BLANK'>" + newsClient.getTitle(inx) + "</a></div>";
-        html += newsClient.getDescription(inx) + "<br/><br/>";
+        html = "<div class='w3-cell-row'><a href='" + htmlEscape(safeUrl(newsClient.getUrl(inx))) + "' target='_BLANK'>" + htmlEscape(newsClient.getTitle(inx)) + "</a></div>";
+        html += htmlEscape(newsClient.getDescription(inx)) + "<br/><br/>";
         server.sendContent(html);
         html = "";
       }
@@ -1154,26 +1156,45 @@ void enableDisplay(boolean enable) {
   }
 }
 
-// Toggle on and off the display if user defined times
-void checkDisplay() {
-  if (timeDisplayTurnsOn == "" || timeDisplayTurnsOff == "") {
-    return; // nothing to do
+// "HH:MM" -> minutes since midnight, or -1 if empty/invalid.
+int minutesOfDay(const String& hhmm) {
+  if (hhmm.length() != 5 || hhmm.charAt(2) != ':') {
+    return -1;
   }
+  int h = hhmm.substring(0, 2).toInt();
+  int m = hhmm.substring(3, 5).toInt();
+  if (h < 0 || h > 23 || m < 0 || m > 59) {
+    return -1;
+  }
+  return h * 60 + m;
+}
+
+// Night mode: the display is on from timeDisplayTurnsOn until timeDisplayTurnsOff
+// (the range may cross midnight). The state is checked by range, not by matching the
+// exact minute, so a reboot or a long scroll during the switch minute can't skip it.
+// It only acts when the scheduled state changes, so turning the display on/off by hand
+// from the web lasts until the next switch time.
+void checkDisplay() {
   if (!clockIsSet()) {
     return; // without NTP time the schedule would be wrong
   }
-  String currentTime = zeroPad(hour()) + ":" + zeroPad(minute());
-
-  if (currentTime == timeDisplayTurnsOn && !displayOn) {
-    Serial.println("La hora para prender el Display es: " + currentTime);
-    flashLED(1, 500);
-    enableDisplay(true);
+  int onAt = minutesOfDay(timeDisplayTurnsOn);
+  int offAt = minutesOfDay(timeDisplayTurnsOff);
+  if (onAt < 0 || offAt < 0 || onAt == offAt) {
+    scheduledDisplayState = -1; // schedule disabled: display stays as it is
+    return;
   }
-
-  if (currentTime == timeDisplayTurnsOff && displayOn) {
-    Serial.println("La hora para apagar el display es: " + currentTime);
-    flashLED(2, 500);
-    enableDisplay(false);
+  int nowAt = hour() * 60 + minute();
+  boolean shouldBeOn = (onAt < offAt) ? (nowAt >= onAt && nowAt < offAt)
+                                      : (nowAt >= onAt || nowAt < offAt);
+  int state = shouldBeOn ? 1 : 0;
+  if (state == scheduledDisplayState) {
+    return; // no switch since the last check: keep any manual change
+  }
+  scheduledDisplayState = state;
+  if (shouldBeOn != displayOn) {
+    Serial.println(String("Horario: ") + (shouldBeOn ? "prender" : "apagar") + " el display (" + zeroPad(hour()) + ":" + zeroPad(minute()) + ")");
+    enableDisplay(shouldBeOn);
   }
 }
 
@@ -1461,6 +1482,33 @@ void centerPrint(String msg, boolean extraStuff) {
   matrix.print(msg);
 
   matrix.write();
+}
+
+// Text from outside services (weather, news, OctoPrint) is escaped before it goes into
+// the web page, so a headline with < or quotes can't break the page or inject code.
+String htmlEscape(const String& text) {
+  String escaped;
+  escaped.reserve(text.length() + 16);
+  for (unsigned int i = 0; i < text.length(); i++) {
+    char c = text.charAt(i);
+    switch (c) {
+      case '&': escaped += "&amp;"; break;
+      case '<': escaped += "&lt;"; break;
+      case '>': escaped += "&gt;"; break;
+      case '"': escaped += "&quot;"; break;
+      case '\'': escaped += "&#39;"; break;
+      default: escaped += c;
+    }
+  }
+  return escaped;
+}
+
+// Only http(s) links are used as href; anything else (e.g. "javascript:") becomes "#".
+String safeUrl(const String& url) {
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+  return "#";
 }
 
 // Sends one piece of an HTML page that is being streamed (chunked response).
