@@ -38,6 +38,7 @@ void TimeDB::updateConfig(String apiKey, String lat, String lon)
 time_t TimeDB::getTime()
 {
   WiFiClient client;
+  client.setTimeout(HTTP_TIMEOUT_MS);
   String apiGetData = "GET /v2.1/get-time-zone?key=" + myApiKey + "&format=json&by=position&lat=" + myLat + "&lng=" + myLon + " HTTP/1.1";
   Serial.println("Getting Time Data for " + myLat + "," + myLon);
   Serial.println(apiGetData);
@@ -55,12 +56,25 @@ time_t TimeDB::getTime()
     return 20;
   }
 
-  while (client.connected() && !client.available()) delay(1); //waits for data
+  unsigned long waitStart = millis();
+  while (client.connected() && !client.available()) { //waits for data
+    if (millis() - waitStart > HTTP_TIMEOUT_MS) {
+      client.stop();
+      Serial.println("Time server timeout");
+      return 20;
+    }
+    delay(10);
+  }
 
   Serial.println("Waiting for data");
 
   boolean record = false;
-  while (client.connected() || client.available()) { //connected or data available
+  unsigned long readStart = millis();
+  while ((client.connected() || client.available()) && millis() - readStart < HTTP_READ_DEADLINE_MS) { //connected or data available
+    if (!client.available()) {
+      delay(1);
+      continue;
+    }
     char c = client.read(); //gets byte from ethernet buffer
     if (String(c) == "{") {
       record = true;

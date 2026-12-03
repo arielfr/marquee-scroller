@@ -59,7 +59,7 @@ void OctoPrintClient::getPrinterJobResults() {
     return;
   }
   WiFiClient printClient;
-  printClient.setTimeout(10000);
+  printClient.setTimeout(HTTP_TIMEOUT_MS);
   String apiGetData = "GET /api/job HTTP/1.1";
 
   Serial.println("Getting Octoprint Data");

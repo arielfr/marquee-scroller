@@ -23,6 +23,7 @@ SOFTWARE.
 
 #pragma once
 #include <ESP8266WiFi.h>
+#include "NetTimeouts.h"
 #include <TimeLib.h> // https://github.com/PaulStoffregen/Time 
 #include "libs/ArduinoJson/ArduinoJson.h"
 

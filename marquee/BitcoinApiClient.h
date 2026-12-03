@@ -24,6 +24,7 @@ SOFTWARE.
 #pragma once
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
+#include "NetTimeouts.h"
 #include "libs/ArduinoJson/ArduinoJson.h"
 
 class BitcoinApiClient {

@@ -29,7 +29,9 @@
 
 #define VERSION "2.16"
 
-#define HOSTNAME "CLOCK-"
+#define HOSTNAME "CLOCK-"   // WiFi setup hotspot: CLOCK-<chip id>
+#define MDNS_NAME "clock"  // http://clock.local, OTA and DHCP hostname
+#define WIFI_PORTAL_TIMEOUT_S 180  // setup hotspot stays open 3 minutes, then restart and retry
 #define CONFIG "/conf.txt"
 #define BUZZER_PIN  D2
 
@@ -89,9 +91,6 @@ boolean SHOW_HIGHLOW = true;
 OctoPrintClient printerClient(OctoPrintApiKey, OctoPrintServer, OctoPrintPort, OctoAuthUser, OctoAuthPass);
 int printerCount = 0;
 
-// Pi-hole Client
-PiHoleClient piholeClient;
-
 // Bitcoin Client
 BitcoinApiClient bitcoinClient;
 
@@ -104,7 +103,6 @@ static const char WEB_ACTIONS1[] PROGMEM = "<a class='w3-bar-item w3-button' hre
                         "<a class='w3-bar-item w3-button' href='/configureoctoprint'><i class='fas fa-cube'></i> OctoPrint</a>";
 
 static const char WEB_ACTIONS2[] PROGMEM = "<a class='w3-bar-item w3-button' href='/configurebitcoin'><i class='fab fa-bitcoin'></i> Bitcoin</a>"
-                        "<a class='w3-bar-item w3-button' href='/configurepihole'><i class='fas fa-network-wired'></i> Pi-hole</a>"
                         "<a class='w3-bar-item w3-button' href='/pull'><i class='fas fa-cloud-download-alt'></i> Refresh Data</a>"
                         "<a class='w3-bar-item w3-button' href='/display'>";
 
@@ -141,10 +139,7 @@ static const char CHANGE_FORM2[] PROGMEM = "<p><input name='isPM' class='w3-chec
                       "<p>Minutes Between Refresh Data <select class='w3-option w3-padding' name='refresh'>%OPTIONS%</select></p>"
                       "<p>Minutes Between Scrolling Data <input class='w3-border w3-margin-bottom' name='refreshDisplay' type='number' min='1' max='10' value='%REFRESH_DISPLAY%'></p>";
 
-static const char CHANGE_FORM3[] PROGMEM = "<hr><p><input name='isBasicAuth' class='w3-check w3-margin-top' type='checkbox' %IS_BASICAUTH_CHECKED%> Use Security Credentials for Configuration Changes</p>"
-                      "<p><label>Marquee User ID (for this web interface)</label><input class='w3-input w3-border w3-margin-bottom' type='text' name='userid' value='%USERID%' maxlength='20'></p>"
-                      "<p><label>Marquee Password </label><input class='w3-input w3-border w3-margin-bottom' type='password' name='stationpassword' value='%STATIONPASSWORD%'></p>"
-                      "<p><button class='w3-button w3-block w3-green w3-section w3-padding' type='submit'>Save</button></p></form>"
+static const char CHANGE_FORM3[] PROGMEM = "<p><button class='w3-button w3-block w3-green w3-section w3-padding' type='submit'>Save</button></p></form>"
                       "<script>function isNumberKey(e){var h=e.which?e.which:event.keyCode;return!(h>31&&(h<48||h>57))}</script>";
 
 static const char BITCOIN_FORM[] PROGMEM = "<form class='w3-container' action='/savebitcoin' method='get'><h2>Bitcoin Configuration:</h2>"
@@ -165,19 +160,6 @@ static const char CURRENCY_OPTIONS[] PROGMEM = "<option value='NONE'>NONE</optio
 static const char WIDECLOCK_FORM[] PROGMEM = "<form class='w3-container' action='/savewideclock' method='get'><h2>Wide Clock Configuration:</h2>"
                           "<p>Wide Clock Display Format <select class='w3-option w3-padding' name='wideclockformat'>%WIDECLOCKOPTIONS%</select></p>"
                           "<button class='w3-button w3-block w3-grey w3-section w3-padding' type='submit'>Save</button></form>";
-
-static const char PIHOLE_FORM[] PROGMEM = "<form class='w3-container' action='/savepihole' method='get'><h2>Pi-hole Configuration:</h2>"
-                        "<p><input name='displaypihole' class='w3-check w3-margin-top' type='checkbox' %PIHOLECHECKED%> Show Pi-hole Statistics</p>"
-                        "<label>Pi-hole Address (do not include http://)</label><input class='w3-input w3-border w3-margin-bottom' type='text' name='piholeAddress' id='piholeAddress' value='%PIHOLEADDRESS%' maxlength='60'>"
-                        "<label>Pi-hole Port</label><input class='w3-input w3-border w3-margin-bottom' type='text' name='piholePort' id= 'piholePort' value='%PIHOLEPORT%' maxlength='5'  onkeypress='return isNumberKey(event)'>"
-                        "<input type='button' value='Test Connection and JSON Response' onclick='testPiHole()'><p id='PiHoleTest'></p>"
-                        "<button class='w3-button w3-block w3-green w3-section w3-padding' type='submit'>Save</button></form>"
-                        "<script>function isNumberKey(e){var h=e.which?e.which:event.keyCode;return!(h>31&&(h<48||h>57))}</script>";
-
-static const char PIHOLE_TEST[] PROGMEM = "<script>function testPiHole(){var e=document.getElementById(\"PiHoleTest\"),t=document.getElementById(\"piholeAddress\").value,"
-                       "n=document.getElementById(\"piholePort\").value;"
-                       "if(e.innerHTML=\"\",\"\"==t||\"\"==n)return e.innerHTML=\"* Address and Port are required\","
-                       "void(e.style.background=\"\");var r=\"http://\"+t+\":\"+n;r+=\"/admin/api.php?summary\",window.open(r,\"_blank\").focus()}</script>";
 
 static const char NEWS_FORM1[] PROGMEM =   "<form class='w3-container' action='/savenews' method='get'><h2>News Configuration:</h2>"
                         "<p><input name='displaynews' class='w3-check w3-margin-top' type='checkbox' %NEWSCHECKED%> Display News Headlines</p>"
@@ -265,6 +247,10 @@ void setup() {
   // Uncomment for testing wifi manager
   //wifiManager.resetSettings();
   wifiManager.setAPCallback(configModeCallback);
+  // Without a timeout a power cut leaves the clock stuck in the setup hotspot
+  // (the router boots slower than the clock). autoConnect() returns false and we restart.
+  wifiManager.setConfigPortalTimeout(WIFI_PORTAL_TIMEOUT_S);
+  WiFi.hostname(MDNS_NAME);
 
   //Custom Station (client) Static IP Configuration - Set custom IP for your Network (IP, Gateway, Subnet mask)
   //wifiManager.setSTAStaticIPConfig(IPAddress(192,168,0,99), IPAddress(192,168,0,1), IPAddress(255,255,255,0));
@@ -301,7 +287,7 @@ void setup() {
       else if (error == OTA_RECEIVE_ERROR) Serial.println("Fallo al recibir");
       else if (error == OTA_END_ERROR) Serial.println("Fallo al terminar");
     });
-    ArduinoOTA.setHostname((const char *)hostname.c_str());
+    ArduinoOTA.setHostname(MDNS_NAME);  // also starts mDNS as clock.local
     if (OTA_Password != "") {
       ArduinoOTA.setPassword(((const char *)OTA_Password.c_str()));
     }
@@ -316,7 +302,6 @@ void setup() {
     server.on("/savewideclock", handleSaveWideClock);
     server.on("/savenews", handleSaveNews);
     server.on("/saveoctoprint", handleSaveOctoprint);
-    server.on("/savepihole", handleSavePihole);
     server.on("/systemreset", handleSystemReset);
     server.on("/forgetwifi", handleForgetWifi);
     server.on("/configure", handleConfigure);
@@ -324,12 +309,15 @@ void setup() {
     server.on("/configurewideclock", handleWideClockConfigure);
     server.on("/configurenews", handleNewsConfigure);
     server.on("/configureoctoprint", handleOctoprintConfigure);
-    server.on("/configurepihole", handlePiholeConfigure);
     server.on("/display", handleDisplay);
     server.onNotFound(redirectHome);
-    serverUpdater.setup(&server, "/update", www_username, www_password);
+    serverUpdater.setup(&server, "/update");  // open: no credentials
     // Start the server
     server.begin();
+    if (!ENABLE_OTA) {
+      MDNS.begin(MDNS_NAME);  // ArduinoOTA starts mDNS when OTA is enabled
+    }
+    MDNS.addService("http", "tcp", WEBSERVER_PORT);
     Serial.println("Servidor iniciado");
     // Print the IP address
     String webAddress = "http://" + WiFi.localIP().toString() + ":" + String(WEBSERVER_PORT) + "/";
@@ -434,16 +422,8 @@ void loop() {
       if (BitcoinCurrencyCode != "NONE" && BitcoinCurrencyCode != "") {
         msg += "  Bitcoin: " + bitcoinClient.getRate() + " " + bitcoinClient.getCode() + " ";
       }
-      if (USE_PIHOLE) {
-        piholeClient.getPiHoleData(PiHoleServer, PiHolePort);
-        piholeClient.getGraphData(PiHoleServer, PiHolePort);
-        if (piholeClient.getPiHoleStatus() != "") {
-          msg += "    Pi-hole (" + piholeClient.getPiHoleStatus() + "): " + piholeClient.getAdsPercentageToday() + "% "; 
-        }
-      }
 
       scrollMessage(msg);
-      drawPiholeGraph();
     }
   }
 
@@ -475,6 +455,8 @@ void loop() {
   }
   if (ENABLE_OTA) {
     ArduinoOTA.handle();
+  } else {
+    MDNS.update();
   }
 }
 
@@ -494,34 +476,21 @@ String secondsIndicator(boolean isRefresh) {
   return rtnValue;
 }
 
-boolean athentication() {
-  if (IS_BASIC_AUTH) {
-    return server.authenticate(www_username, www_password);
-  }
-  return true; // Authentication not required
-}
-
 void handlePull() {
   getWeatherData(); // this will force a data pull for new weather
   displayWeatherData();
 }
 
 void handleSaveBitcoin() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
-  BitcoinCurrencyCode = server.arg("bitcoincurrency");
+  BitcoinCurrencyCode = argText("bitcoincurrency");
   writeCityIds();
   bitcoinClient.updateBitcoinData(BitcoinCurrencyCode);  // does nothing if BitCoinCurrencyCode is "NONE" or empty
   redirectHome();
 }
 
 void handleSaveWideClock() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   if (numberOfHorizontalDisplays >= 8) {
-    Wide_Clock_Style = server.arg("wideclockformat");
+    Wide_Clock_Style = argText("wideclockformat");
     writeCityIds();
     matrix.fillScreen(LOW); // show black
   }
@@ -529,12 +498,9 @@ void handleSaveWideClock() {
 }
 
 void handleSaveNews() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   NEWS_ENABLED = server.hasArg("displaynews");
-  NEWS_API_KEY = server.arg("newsApiKey");
-  NEWS_SOURCE = server.arg("newssource");
+  NEWS_API_KEY = argText("newsApiKey");
+  NEWS_SOURCE = argText("newssource");
   matrix.fillScreen(LOW); // show black
   writeCityIds();
   newsClient.updateNews();
@@ -542,16 +508,13 @@ void handleSaveNews() {
 }
 
 void handleSaveOctoprint() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   OCTOPRINT_ENABLED = server.hasArg("displayoctoprint");
   OCTOPRINT_PROGRESS = server.hasArg("octoprintprogress");
-  OctoPrintApiKey = server.arg("octoPrintApiKey");
-  OctoPrintServer = server.arg("octoPrintAddress");
-  OctoPrintPort = server.arg("octoPrintPort").toInt();
-  OctoAuthUser = server.arg("octoUser");
-  OctoAuthPass = server.arg("octoPass");
+  OctoPrintApiKey = argText("octoPrintApiKey");
+  OctoPrintServer = argText("octoPrintAddress");
+  OctoPrintPort = argText("octoPrintPort").toInt();
+  OctoAuthUser = argText("octoUser");
+  OctoAuthPass = argText("octoPass");
   matrix.fillScreen(LOW); // show black
   writeCityIds();
   if (OCTOPRINT_ENABLED) {
@@ -560,29 +523,11 @@ void handleSaveOctoprint() {
   redirectHome();
 }
 
-void handleSavePihole() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
-  USE_PIHOLE = server.hasArg("displaypihole");
-  PiHoleServer = server.arg("piholeAddress");
-  PiHolePort = server.arg("piholePort").toInt();
-  writeCityIds();
-  if (USE_PIHOLE) {
-    piholeClient.getPiHoleData(PiHoleServer, PiHolePort);
-    piholeClient.getGraphData(PiHoleServer, PiHolePort);
-  }
-  redirectHome();
-}
-
 void handleLocations() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
-  TIMEDBKEY = server.arg("TimeZoneDB");
-  APIKEY = server.arg("openWeatherMapApiKey");
-  LATITUDE = server.arg("latitude");
-  LONGITUDE = server.arg("longitude");
+  TIMEDBKEY = argText("TimeZoneDB");
+  APIKEY = argText("openWeatherMapApiKey");
+  LATITUDE = argText("latitude");
+  LONGITUDE = argText("longitude");
   flashOnSeconds = server.hasArg("flashseconds");
   IS_24HOUR = server.hasArg("is24hour");
   IS_PM = server.hasArg("isPM");
@@ -594,18 +539,13 @@ void handleLocations() {
   SHOW_PRESSURE = server.hasArg("showpressure");
   SHOW_HIGHLOW = server.hasArg("showhighlow");
   IS_METRIC = server.hasArg("metric");
-  marqueeMessage = decodeHtmlString(server.arg("marqueeMsg"));
-  timeDisplayTurnsOn = decodeHtmlString(server.arg("startTime"));
-  timeDisplayTurnsOff = decodeHtmlString(server.arg("endTime"));
-  displayIntensity = server.arg("ledintensity").toInt();
-  minutesBetweenDataRefresh = server.arg("refresh").toInt();
-  minutesBetweenScrolling = server.arg("refreshDisplay").toInt();
-  displayScrollSpeed = server.arg("scrollspeed").toInt();
-  IS_BASIC_AUTH = server.hasArg("isBasicAuth");
-  String temp = server.arg("userid");
-  temp.toCharArray(www_username, sizeof(temp));
-  temp = server.arg("stationpassword");
-  temp.toCharArray(www_password, sizeof(temp));
+  marqueeMessage = decodeHtmlString(argText("marqueeMsg"));
+  timeDisplayTurnsOn = decodeHtmlString(argText("startTime"));
+  timeDisplayTurnsOff = decodeHtmlString(argText("endTime"));
+  displayIntensity = argText("ledintensity").toInt();
+  minutesBetweenDataRefresh = argText("refresh").toInt();
+  minutesBetweenScrolling = argText("refreshDisplay").toInt();
+  displayScrollSpeed = argText("scrollspeed").toInt();
   weatherClient.setMetric(IS_METRIC);
   matrix.fillScreen(LOW); // show black
   writeCityIds();
@@ -614,9 +554,6 @@ void handleLocations() {
 }
 
 void handleSystemReset() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   Serial.println("Reiniciando configuracion del sistema");
   if (SPIFFS.remove(CONFIG)) {
     redirectHome();
@@ -625,9 +562,6 @@ void handleSystemReset() {
 }
 
 void handleForgetWifi() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   //WiFiManager
   //Local intialization. Once its business is done, there is no need to keep it around
   redirectHome();
@@ -637,9 +571,6 @@ void handleForgetWifi() {
 }
 
 void handleBitcoinConfigure() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   digitalWrite(externalLight, LOW);
   String html = "";
 
@@ -665,9 +596,6 @@ void handleBitcoinConfigure() {
 }
 
 void handleWideClockConfigure() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   digitalWrite(externalLight, LOW);
 
   server.sendHeader("Cache-Control", "no-cache, no-store");
@@ -695,9 +623,6 @@ void handleWideClockConfigure() {
 }
 
 void handleNewsConfigure() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   digitalWrite(externalLight, LOW);
   
   server.sendHeader("Cache-Control", "no-cache, no-store");
@@ -726,9 +651,6 @@ void handleNewsConfigure() {
 }
 
 void handleOctoprintConfigure() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   digitalWrite(externalLight, LOW);
 
   server.sendHeader("Cache-Control", "no-cache, no-store");
@@ -764,45 +686,7 @@ void handleOctoprintConfigure() {
   digitalWrite(externalLight, HIGH);
 }
 
-void handlePiholeConfigure() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
-  digitalWrite(externalLight, LOW);
-
-  server.sendHeader("Cache-Control", "no-cache, no-store");
-  server.sendHeader("Pragma", "no-cache");
-  server.sendHeader("Expires", "-1");
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "text/html", "");
-
-  sendHeader();
-
-  server.sendContent(FPSTR(PIHOLE_TEST));
-
-  String form = FPSTR(PIHOLE_FORM);
-  String isPiholeDisplayedChecked = "";
-  if (USE_PIHOLE) {
-    isPiholeDisplayedChecked = "checked='checked'";
-  }
-  form.replace("%PIHOLECHECKED%", isPiholeDisplayedChecked);
-  form.replace("%PIHOLEADDRESS%", PiHoleServer);
-  form.replace("%PIHOLEPORT%", String(PiHolePort));
-
-  server.sendContent(form);
-  form = "";
-          
-  sendFooter();
-
-  server.sendContent("");
-  server.client().stop();
-  digitalWrite(externalLight, HIGH);
-}
-
 void handleConfigure() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   digitalWrite(externalLight, LOW);
   String html = "";
 
@@ -906,16 +790,7 @@ void handleConfigure() {
 
   server.sendContent(form); //Send another chunk of the form
 
-  form = FPSTR(CHANGE_FORM3);
-  String isUseSecurityChecked = "";
-  if (IS_BASIC_AUTH) {
-    isUseSecurityChecked = "checked='checked'";
-  }
-  form.replace("%IS_BASICAUTH_CHECKED%", isUseSecurityChecked);
-  form.replace("%USERID%", String(www_username));
-  form.replace("%STATIONPASSWORD%", String(www_password));
-
-  server.sendContent(form); // Send the second chunk of Data
+  server.sendContent(FPSTR(CHANGE_FORM3)); // Save button
 
   sendFooter();
 
@@ -925,9 +800,6 @@ void handleConfigure() {
 }
 
 void handleDisplay() {
-  if (!athentication()) {
-    return server.requestAuthentication();
-  }
   enableDisplay(!displayOn);
   String state = "OFF";
   if (displayOn) {
@@ -966,7 +838,7 @@ void getWeatherData() //client function to send/receive GET request data.
   matrix.drawPixel(0, 4, HIGH);
   matrix.drawPixel(0, 3, HIGH);
   matrix.drawPixel(0, 2, HIGH);
-  Serial.println("Tamaño de Matrix:" + matrix.width());
+  Serial.println("Tamaño de Matrix:" + String(matrix.width()));
   matrix.write();
   TimeDB.updateConfig(TIMEDBKEY, weatherClient.getLat(0), weatherClient.getLon(0));
   time_t currentTime = TimeDB.getTime();
@@ -1161,25 +1033,6 @@ void displayWeatherData() {
     html = "";
   }
 
-  if (USE_PIHOLE) {
-    if (piholeClient.getError() == "") {
-      html = "<div class='w3-cell-row'><b>Pi-hole</b><br>"
-             "Total Queries (" + piholeClient.getUniqueClients() + " clients): <b>" + piholeClient.getDnsQueriesToday() + "</b><br>"
-             "Queries Blocked: <b>" + piholeClient.getAdsBlockedToday() + "</b><br>"
-             "Percent Blocked: <b>" + piholeClient.getAdsPercentageToday() + "%</b><br>"
-             "Domains on Blocklist: <b>" + piholeClient.getDomainsBeingBlocked() + "</b><br>"
-             "Status: <b>" + piholeClient.getPiHoleStatus() + "</b><br>"
-             "</div><br><hr>";
-    } else {
-      html = "<div class='w3-cell-row'>Pi-hole Error";
-      html += "Please <a href='/configurepihole' title='Configure'>Configure</a> for Pi-hole <a href='/configurepihole' title='Configure'><i class='fas fa-cog'></i></a><br>";
-      html += "Status: Error Getting Data<br>";
-      html += "Reason: " + piholeClient.getError() + "<br></div><br><hr>";
-    }
-    server.sendContent(html);
-    html = "";
-  }
-
   if (NEWS_ENABLED) {
     html = "<div class='w3-cell-row' style='width:100%'><h2>News (" + NEWS_SOURCE + ")</h2></div>";
     if (newsClient.getTitle(0) == "") {
@@ -1305,10 +1158,10 @@ void enableDisplay(boolean enable) {
     }
     matrix.shutdown(false);
     matrix.fillScreen(LOW); // show black
-    Serial.println("El display fue prendido: " + now());
+    Serial.println("El display fue prendido: " + String(now()));
   } else {
     matrix.shutdown(true);
-    Serial.println("El Display fue apagado: " + now());
+    Serial.println("El Display fue apagado: " + String(now()));
     displayOffEpoch = lastEpoch;
   }
 }
@@ -1334,6 +1187,7 @@ void checkDisplay() {
 }
 
 void writeCityIds() {
+  sanitizeSettings();
   // Save decoded message to SPIFFS file for playback on power up.
   File f = SPIFFS.open(CONFIG, "w");
   if (!f) {
@@ -1366,9 +1220,6 @@ void writeCityIds() {
     f.println("octoPort=" + String(OctoPrintPort));
     f.println("octoUser=" + OctoAuthUser);
     f.println("octoPass=" + OctoAuthPass);
-    f.println("www_username=" + String(www_username));
-    f.println("www_password=" + String(www_password));
-    f.println("IS_BASIC_AUTH=" + String(IS_BASIC_AUTH));
     f.println("BitcoinCurrencyCode=" + BitcoinCurrencyCode);
     f.println("SHOW_CITY=" + String(SHOW_CITY));
     f.println("SHOW_CONDITION=" + String(SHOW_CONDITION));
@@ -1377,9 +1228,6 @@ void writeCityIds() {
     f.println("SHOW_PRESSURE=" + String(SHOW_PRESSURE));
     f.println("SHOW_HIGHLOW=" + String(SHOW_HIGHLOW));
     f.println("SHOW_DATE=" + String(SHOW_DATE));
-    f.println("USE_PIHOLE=" + String(USE_PIHOLE));
-    f.println("PiHoleServer=" + PiHoleServer);
-    f.println("PiHolePort=" + String(PiHolePort));
   }
   f.close();
   readCityIds();
@@ -1519,22 +1367,6 @@ void readCityIds() {
       OctoAuthPass.trim();
       Serial.println("OctoAuthPass=" + OctoAuthPass);
     }
-    if (line.indexOf("www_username=") >= 0) {
-      String temp = line.substring(line.lastIndexOf("www_username=") + 13);
-      temp.trim();
-      temp.toCharArray(www_username, sizeof(temp));
-      Serial.println("www_username=" + String(www_username));
-    }
-    if (line.indexOf("www_password=") >= 0) {
-      String temp = line.substring(line.lastIndexOf("www_password=") + 13);
-      temp.trim();
-      temp.toCharArray(www_password, sizeof(temp));
-      Serial.println("www_password=" + String(www_password));
-    }
-    if (line.indexOf("IS_BASIC_AUTH=") >= 0) {
-      IS_BASIC_AUTH = line.substring(line.lastIndexOf("IS_BASIC_AUTH=") + 14).toInt();
-      Serial.println("IS_BASIC_AUTH=" + String(IS_BASIC_AUTH));
-    }
     if (line.indexOf("BitcoinCurrencyCode=") >= 0) {
       BitcoinCurrencyCode = line.substring(line.lastIndexOf("BitcoinCurrencyCode=") + 20);
       BitcoinCurrencyCode.trim();
@@ -1570,21 +1402,9 @@ void readCityIds() {
       SHOW_DATE = line.substring(line.lastIndexOf("SHOW_DATE=") + 10).toInt();
       Serial.println("SHOW_DATE=" + String(SHOW_DATE));
     }
-    if (line.indexOf("USE_PIHOLE=") >= 0) {
-      USE_PIHOLE = line.substring(line.lastIndexOf("USE_PIHOLE=") + 11).toInt();
-      Serial.println("USE_PIHOLE=" + String(USE_PIHOLE));
-    }
-    if (line.indexOf("PiHoleServer=") >= 0) {
-      PiHoleServer = line.substring(line.lastIndexOf("PiHoleServer=") + 13);
-      PiHoleServer.trim();
-      Serial.println("PiHoleServer=" + PiHoleServer);
-    }
-    if (line.indexOf("PiHolePort=") >= 0) {
-      PiHolePort = line.substring(line.lastIndexOf("PiHolePort=") + 11).toInt();
-      Serial.println("PiHolePort=" + String(PiHolePort));
-    }
   }
   fr.close();
+  sanitizeSettings();
   matrix.setIntensity(displayIntensity);
   newsClient.updateNewsClient(NEWS_API_KEY, NEWS_SOURCE);
   weatherClient.updateWeatherApiKey(APIKEY);
@@ -1625,52 +1445,6 @@ void scrollMessage(String msg) {
   matrix.setCursor(0, 0);
 }
 
-void drawPiholeGraph() {
-  if (!USE_PIHOLE || piholeClient.getBlockedCount() == 0) {
-    return;
-  }
-  int count = piholeClient.getBlockedCount();
-  int high = 0;
-  int row = matrix.width() - 1;
-  int yval = 0;
-
-  int totalRows = count - matrix.width();
-  
-  if (totalRows < 0) {
-    totalRows = 0;
-  }
-
-  // get the high value for the sample that will be on the screen
-  for (int inx = count; inx >= totalRows; inx--) {
-    if (piholeClient.getBlockedAds()[inx] > high) {
-      high = (int)piholeClient.getBlockedAds()[inx];
-    }
-  }
-
-  int currentVal = 0;
-  for (int inx = (count-1); inx >= totalRows; inx--) {
-    currentVal = (int)piholeClient.getBlockedAds()[inx];
-    yval = map(currentVal, 0, high, 7, 0);
-    //Serial.println("Value: " + String(currentVal));
-    //Serial.println("x: " + String(row) + " y:" + String(yval) + " h:" + String(8-yval));
-    matrix.drawFastVLine(row, yval, 8-yval, HIGH);
-    if (row == 0) {
-      break;
-    }
-    row--;
-  }
-  matrix.write();
-  for (int wait = 0; wait < 500; wait++) {
-    if (WEBSERVER_ENABLED) {
-      server.handleClient();
-    }
-    if (ENABLE_OTA) {
-      ArduinoOTA.handle();
-    }
-    delay(20);
-  }
-}
-
 void centerPrint(String msg) {
   centerPrint(msg, false);
 }
@@ -1695,6 +1469,29 @@ void centerPrint(String msg, boolean extraStuff) {
   matrix.print(msg);
 
   matrix.write();
+}
+
+// Web form value without CR/LF, so a value can never add lines to conf.txt.
+String argText(const String& name) {
+  String value = server.arg(name);
+  value.replace("\r", "");
+  value.replace("\n", "");
+  return value;
+}
+
+// Keep numeric settings in safe ranges. Called before saving and after loading conf.txt,
+// so a bad value (e.g. scrollspeed=-1, which made delay() wait ~49 days) can't hang the clock.
+void sanitizeSettings() {
+  displayScrollSpeed = constrain(displayScrollSpeed, 5, 100);
+  displayIntensity = constrain(displayIntensity, 0, 15);
+  if (minutesBetweenDataRefresh <= 0) {
+    minutesBetweenDataRefresh = 15;
+  }
+  minutesBetweenDataRefresh = constrain(minutesBetweenDataRefresh, 5, 60);
+  minutesBetweenScrolling = constrain(minutesBetweenScrolling, 1, 10);
+  if (OctoPrintPort < 1 || OctoPrintPort > 65535) {
+    OctoPrintPort = 80;
+  }
 }
 
 String decodeHtmlString(String msg) {

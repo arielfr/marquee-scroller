@@ -36,6 +36,7 @@ void BitcoinApiClient::updateBitcoinData(String currencyCode) {
     return; // nothing to do here
   }
   HTTPClient http;
+  http.setTimeout(HTTP_TIMEOUT_MS);
   
   String apiGetData = "http://" + String(servername) + "/v1/bpi/currentprice/" + currencyCode + ".json";
 
@@ -57,7 +58,8 @@ void BitcoinApiClient::updateBitcoinData(String currencyCode) {
       WiFiClient * stream = http.getStreamPtr();
       // read all data from server
       Serial.println("Start reading...");
-      while(http.connected() && (len > 0 || len == -1)) {
+      unsigned long readStart = millis();
+      while(http.connected() && (len > 0 || len == -1) && millis() - readStart < HTTP_READ_DEADLINE_MS) {
         // get available data size
         size_t size = stream->available();
         if(size) {

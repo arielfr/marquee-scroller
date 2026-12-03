@@ -43,6 +43,7 @@ void OpenWeatherMapClient::updateLocation(String latitude, String longitude) {
 
 void OpenWeatherMapClient::updateWeather() {
   WiFiClient weatherClient;
+  weatherClient.setTimeout(HTTP_TIMEOUT_MS);
   String apiGetData = "GET /data/2.5/weather?lat=" + myLatitude + "&lon=" + myLongitude + "&units=" + units + "&lang=" + language + "&appid=" + myApiKey + " HTTP/1.1";
 
   Serial.println("Getting Weather Data");
@@ -63,7 +64,16 @@ void OpenWeatherMapClient::updateWeather() {
     return;
   }
 
-  while(weatherClient.connected() && !weatherClient.available()) delay(1); //waits for data
+  unsigned long waitStart = millis();
+  while(weatherClient.connected() && !weatherClient.available()) { //waits for data
+    if (millis() - waitStart > HTTP_TIMEOUT_MS) {
+      weatherClient.stop();
+      weathers[0].error = "Weather server timeout";
+      Serial.println(weathers[0].error);
+      return;
+    }
+    delay(10);
+  }
  
   Serial.println("Waiting for data");
 

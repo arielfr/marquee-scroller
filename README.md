@@ -7,8 +7,7 @@
 * Configured through Web Interface
 * Display 3D print progress from your OctoPrint Server
 * Option to display Bitcoin current value
-* Option to display Pi-hole status and graph (each pixel accross is 10 minutes)
-* Basic Authorization around Configuration web interface
+* Open web interface on the local network at http://clock.local (no login)
 * Support for OTA (loading firmware over WiFi)
 * Update firmware through web interface
 * Configurable scroll speed
@@ -37,13 +36,22 @@ GND -> GND-
 Original Single Panel version: https://www.thingiverse.com/thing:2867294  
 Double Wide LED version: https://www.thingiverse.com/thing:2989552  
 
-## Upgrading from version 2.5 or Higher
-Version 2.5 introduced the ability to upgrade pre-compiled firmware from a binary file.  In version 2.6 and on you should find binary files that can be uploaded to your marque scrolling clock via the web interface.  From the main menu in the web interface select "Firmware Update" and follow the prompts.
-* **marquee.ino.d1_mini_2.16.bin** - compiled for Wemos D1 Mini and standard 4x1 LED (default)
-* **marquee.ino.d1_mini_wide_2.16.bin** - compiled for Wemos D1 Mini and double wide 8x1 LED display
+## Compiling and Loading to Wemos D1 (PlatformIO, recommended)
+Pre-compiled binaries are no longer committed: the firmware is always built from source.
+[PlatformIO](https://platformio.org/) pins the ESP8266 core (2.5.2), its toolchain and every library in `platformio.ini`, so builds are reproducible.
 
-## Compiling and Loading to Wemos D1
-It is recommended to use Arduino IDE.  You will need to configure Arduino IDE to work with the Wemos board and USB port and installed the required USB drivers etc.  
+```bash
+pio run                     # compile (output: .pio/build/d1_mini/firmware.bin)
+pio run -t upload           # flash over USB
+pio run -e ota -t upload    # flash over WiFi (OTA) to clock.local
+pio device monitor          # serial monitor at 115200
+```
+
+The compiled `.pio/build/d1_mini/firmware.bin` can also be uploaded from the web interface ("Firmware Update").
+For a double wide 8x1 display set `numberOfHorizontalDisplays = 8` in `Settings.h` before compiling.
+
+## Compiling with Arduino IDE (alternative)
+You will need to configure Arduino IDE to work with the Wemos board and USB port and installed the required USB drivers etc.  
 * USB CH340G drivers:  https://sparks.gogo.co.nz/ch340.html
 * Enter http://arduino.esp8266.com/stable/package_esp8266com_index.json into Additional Board Manager URLs field. You can add multiple URLs, separating them with commas.  This will add support for the Wemos D1 Mini to Arduino IDE.
 * Open Boards Manager from Tools > Board menu and install esp8266 Core platform version **2.5.2**
@@ -80,9 +88,10 @@ NOTE: The settings in the Settings.h are the default settings for the first load
 The Marquee Scroller uses the **WiFiManager** so when it can't find the last network it was connected to 
 it will become a **AP Hotspot** -- connect to it with your phone and you can then enter your WiFi connection information.
 
-After connected to your WiFi network it will display the IP addressed assigned to it and that can be 
-used to open a browser to the Web Interface.  You will be able to manage your API Keys through the web interface.  
-The default user / password for the configuration page is: admin / password  
+After connected to your WiFi network it will display the IP addressed assigned to it. Open http://clock.local (or the IP)
+in a browser to reach the Web Interface, where you manage your API Keys.  
+The web interface and OTA updates are open to anyone on the local network: there is no user or password.  
+If the clock can't connect to WiFi, the setup hotspot stays open for 3 minutes, then the clock restarts and tries again.
 
 The Clock will display the time of the City selected for the weather.  
 
