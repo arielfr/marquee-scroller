@@ -431,7 +431,7 @@ String hourMinutes(boolean isRefresh) {
     return "--:--";  // NTP has not answered yet: never show a made-up time
   }
   if (IS_24HOUR) {
-    return String(hour()) + secondsIndicator(isRefresh) + zeroPad(minute());
+    return zeroPad(hour()) + secondsIndicator(isRefresh) + zeroPad(minute());  // "00:15", "07:05"
   } else {
     return String(hourFormat12()) + secondsIndicator(isRefresh) + zeroPad(minute());
   }
