@@ -230,7 +230,7 @@ String clockText() {
     return "--:--";
   }
   if (IS_24HOUR) {
-    return String(hour()) + ":" + zeroPad(minute());
+    return zeroPad(hour()) + ":" + zeroPad(minute());
   }
   return String(hourFormat12()) + ":" + zeroPad(minute()) + " " + amPm();
 }
