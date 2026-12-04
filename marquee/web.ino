@@ -10,7 +10,6 @@
 
 #include "HtmlWriter.h"
 #include "WebStyle.h"
-#include "NewsSources.h"
 #include "I18n.h"
 
 #define REPO_URL "https://github.com/arielfr/marquee-scroller"
@@ -45,7 +44,9 @@ void registerWebRoutes() {
 
   // Anything else (including a GET to a form or action URL) goes back home
   server.onNotFound(redirectHome);
-  serverUpdater.setup(&server, "/update");  // open: no credentials
+  // Firmware update from the browser (open: no credentials, like the rest of the page)
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
 }
 
 //************************************************************
@@ -360,30 +361,47 @@ void handleHomePage() {
   if (NEWS_ENABLED) {
     html.p(PSTR("<section class=c><h2>"));
     html.p(T(T_NAV_NEWS));
-    html.p(PSTR(" · "));
-    html.e(NEWS_SOURCE);
+    if (newsLabel != "") {
+      html.p(PSTR(" · "));
+      html.e(newsLabel);
+    }
     html.p(PSTR("</h2>"));
-    if (newsClient.getTitle(0) == "") {
+    const NewsClient::Stats& st = newsClient.stats();
+    if (st.error != "") {
       html.p(PSTR("<p>"));
-      html.p(T(T_NEWS_SETUP));
-      html.p(PSTR("<a href=\"/configurenews\">"));
-      html.p(T(T_NAV_NEWS));
-      html.p(PSTR("</a>.</p>"));
+      html.p(T(T_NEWS_FAILED));
+      if (st.error == "memory") {
+        html.p(T(T_NEWS_LOW_MEMORY));
+      } else {
+        html.e(st.error);
+      }
+      html.p(PSTR("</p>"));
+    }
+    if (newsClient.count() == 0) {
+      if (st.error == "") {
+        html.p(PSTR("<p>"));
+        html.p(st.httpCode == 200 ? T(T_NEWS_NONE) : T(T_NEWS_EMPTY));
+        html.p(PSTR("</p>"));
+      }
     } else {
       html.p(PSTR("<ol>"));
-      for (int inx = 0; inx < 10; inx++) {
-        if (newsClient.getTitle(inx) == "") {
-          continue;
-        }
-        html.p(PSTR("<li><a href=\""));
-        html.e(safeUrl(newsClient.getUrl(inx)));
-        html.p(PSTR("\" target=_blank rel=noopener>"));
+      for (int inx = 0; inx < newsClient.count(); inx++) {
+        html.p(PSTR("<li>"));
         html.e(newsClient.getTitle(inx));
-        html.p(PSTR("</a><small>"));
-        html.e(newsClient.getDescription(inx));
-        html.p(PSTR("</small></li>"));
+        String age = newsAge(newsClient.getPublished(inx));
+        if (age != "") {
+          html.p(PSTR("<small>"));
+          html.e(age);
+          html.p(PSTR("</small>"));
+        }
+        html.p(PSTR("</li>"));
       }
       html.p(PSTR("</ol>"));
+      if (st.widened) {
+        html.p(PSTR("<p class=m>"));
+        html.p(T(T_NEWS_WIDENED));
+        html.p(PSTR("</p>"));
+      }
     }
     html.p(PSTR("</section>"));
   }
@@ -395,7 +413,9 @@ void handleHomePage() {
   actionButton(PSTR("/pull"), T(T_REFRESH_DATA), PSTR("b p"), nullptr);
   actionButton(PSTR("/display"), T(displayOn ? T_DISPLAY_OFF_BTN : T_DISPLAY_ON_BTN), PSTR("b"), nullptr);
   actionButton(PSTR("/restart"), T(T_RESTART), PSTR("b"), T(T_RESTART_CONFIRM));
-  html.p(PSTR("<a class=b href=\"/update\">Firmware</a>"));
+  html.p(PSTR("<a class=b href=\"/update\">"));
+  html.p(T(T_FW_TITLE));
+  html.p(PSTR("</a>"));
   actionButton(PSTR("/systemreset"), T(T_RESET), PSTR("b d"), T(T_RESET_CONFIRM));
   actionButton(PSTR("/forgetwifi"), T(T_FORGET_WIFI), PSTR("b d"), T(T_FORGET_CONFIRM));
   html.p(PSTR("</div></section>"));
@@ -556,99 +576,278 @@ void handleNewsConfigure() {
   html.p(T(T_NAV_NEWS));
   html.p(PSTR("</h2>"));
   checkboxRow(PSTR("displaynews"), T(T_NEWS_SHOW), NEWS_ENABLED);
-  textField(PSTR("newsApiKey"), T(T_NEWS_KEY), NEWS_API_KEY, 60, PSTR("autocomplete=off spellcheck=false"));
+
   html.p(PSTR("<label><span>"));
-  html.p(T(T_SOURCE));
+  html.p(T(T_NEWS_PAPER));
   html.p(PSTR("</span><select name=newssource>"));
   writeNewsSourceOptions(NEWS_SOURCE);
-  html.p(PSTR("</select></label><p class=m><a href=\"https://newsapi.org/\" target=_blank rel=noopener>"));
-  html.p(T(T_GET_KEY));
-  html.p(PSTR("</a></p></section>"));
+  html.p(PSTR("</select></label>"));
+
+  html.p(PSTR("<label><span>"));
+  html.p(T(T_NEWS_PERIOD));
+  html.p(PSTR("</span><select name=newshours>"));
+  static const uint8_t HOURS[] = {1, 3, 6, 12, 24};
+  for (uint8_t h : HOURS) {
+    option(String(h), String(h) + " " + TF(h == 1 ? T_HOUR : T_HOURS), NEWS_HOURS == h);
+  }
+  html.p(PSTR("</select></label><label><span>"));
+  html.p(T(T_NEWS_COUNT));
+  html.p(PSTR("</span><input type=number name=newscount min=1 max="));
+  html.n(NEWS_MAX_ITEMS);
+  html.p(PSTR(" value="));
+  html.n(NEWS_COUNT);
+  html.p(PSTR("></label><label><span>"));
+  html.p(T(T_NEWS_MODE));
+  html.p(PSTR("</span><select name=newsall>"));
+  option("0", TF(T_NEWS_ONE), !NEWS_ALL);
+  option("1", TF(T_NEWS_ALL), NEWS_ALL);
+  html.p(PSTR("</select></label>"));
+  checkboxRow(PSTR("newsprefix"), T(T_NEWS_PREFIX), NEWS_PREFIX);
+  checkboxRow(PSTR("newswiden"), T(T_NEWS_WIDEN), NEWS_WIDEN);
+  textField(PSTR("newsexclude"), T(T_NEWS_EXCLUDE), NEWS_EXCLUDE, 120, PSTR("spellcheck=false"));
+  html.p(PSTR("<p class=m>"));
+  html.p(T(T_NEWS_NOTE));
+  html.p(PSTR("</p></section>"));
   saveButton();
   pageEnd();
 }
 
-// Reads the next "Country|id|Name" record of NEWS_SOURCES (flash) starting at pos.
-bool nextNewsSource(size_t& pos, char* country, char* id, char* name) {
-  char* fields[3] = {country, id, name};
-  const size_t sizes[3] = {24, 32, 40};
-  if (pgm_read_byte(NEWS_SOURCES + pos) == 0) {
+// Reads the next record of a PROGMEM list of "a|b|c\n" lines into fields (truncated to
+// their size). Returns false at the end of the list.
+bool nextRecord(PGM_P list, size_t& pos, char** fields, const size_t* sizes, int count) {
+  if (pgm_read_byte(list + pos) == 0) {
     return false;
   }
-  for (int f = 0; f < 3; f++) {
+  for (int f = 0; f < count; f++) {
     size_t n = 0;
     char c;
-    while ((c = pgm_read_byte(NEWS_SOURCES + pos)) != 0 && c != '|' && c != '\n') {
+    while ((c = pgm_read_byte(list + pos)) != 0 && c != '|' && c != '\n') {
       if (n < sizes[f] - 1) {
         fields[f][n++] = c;
       }
       pos++;
     }
     fields[f][n] = 0;
-    if (c != 0) {
+    if (c == '|') {
       pos++;
     }
   }
+  while (pgm_read_byte(list + pos) != 0 && pgm_read_byte(list + pos) != '\n') pos++;  // extra fields
+  if (pgm_read_byte(list + pos) == '\n') pos++;
   return true;
 }
 
-// ISO code of the news country ("de") -> its name in the current language.
-TextId countryId(const char* code) {
-  static const char CODES[] PROGMEM = "aearaubrcacndeesfrgbieilinitnlnopkrusasesusza";
-  for (int i = 0; i < T_COUNT; i++) {
-    char a = pgm_read_byte(CODES + 2 * i);
-    if (a == 0) break;
-    if (a == code[0] && pgm_read_byte(CODES + 2 * i + 1) == code[1]) return (TextId)(C_AE + i);
-  }
-  return C_US;
+bool nextNewsSource(size_t& pos, NewsSource& src) {
+  char* fields[5] = {src.country, src.id, src.flags, src.name, src.url};
+  static const size_t sizes[5] = {sizeof(src.country), sizeof(src.id), sizeof(src.flags), sizeof(src.name), sizeof(src.url)};
+  return nextRecord(NEWS_SOURCES, pos, fields, sizes, 5);
 }
 
-// <option>s of the news source <select>, grouped by country. A saved source that is not
-// in the list is kept as the first option, so saving the page never loses it.
-void writeNewsSourceOptions(const String& selected) {
-  char country[24], id[32], name[40], group[24] = "";
+bool findNewsSource(const String& id, NewsSource& src) {
   size_t pos = 0;
-  boolean known = false;
-  while (nextNewsSource(pos, country, id, name)) {
-    if (selected == id) {
-      known = true;
-      break;
+  while (nextNewsSource(pos, src)) {
+    if (id == src.id) {
+      return true;
     }
   }
-  if (!known && selected != "") {
-    option(selected, selected + TF(T_CUSTOM), true);
+  return false;
+}
+
+// Group code of NewsSources.h ("ar", "int") -> its name in the current language.
+TextId countryId(const char* code) {
+  static const char CODES[] PROGMEM = "ar|uy|cl|mx|co|es|us|gb|int|";
+  static const TextId IDS[] = {C_AR, C_UY, C_CL, C_MX, C_CO, C_ES, C_US, C_GB, C_INT};
+  size_t pos = 0;
+  for (TextId id : IDS) {
+    size_t len = strlen(code);
+    if (strncmp_P(code, CODES + pos, len) == 0 && pgm_read_byte(CODES + pos + len) == '|') {
+      return id;
+    }
+    while (pgm_read_byte(CODES + pos) != '|') pos++;
+    pos++;
   }
-  pos = 0;
-  while (nextNewsSource(pos, country, id, name)) {
-    if (strcmp(country, group) != 0) {
+  return C_INT;
+}
+
+// <option>s of the newspaper <select>, grouped by country.
+void writeNewsSourceOptions(const String& selected) {
+  NewsSource src;
+  char group[4] = "";
+  size_t pos = 0;
+  while (nextNewsSource(pos, src)) {
+    if (strcmp(src.country, group) != 0) {
       if (group[0] != 0) {
         html.p(PSTR("</optgroup>"));
       }
       html.p(PSTR("<optgroup label=\""));
-      html.p(T(countryId(country)));
+      html.p(T(countryId(src.country)));
       html.p(PSTR("\">"));
-      strcpy(group, country);
+      strcpy(group, src.country);
     }
-    option(id, name, selected == id);
+    option(src.id, src.name, selected == src.id);
   }
   if (group[0] != 0) {
     html.p(PSTR("</optgroup>"));
   }
 }
 
+// Applies the news settings to the client. A source that is not in the list (e.g. an id of
+// the old NewsAPI version) is renamed, or replaced by the default newspaper.
+void applyNewsSettings() {
+  NewsClient::Config nc;
+  NewsSource src;
+  if (!findNewsSource(NEWS_SOURCE, src)) {
+    String renamed = DEFAULT_NEWS_SOURCE;
+    char oldId[32], newId[24];
+    char* fields[2] = {oldId, newId};
+    static const size_t sizes[2] = {sizeof(oldId), sizeof(newId)};
+    size_t pos = 0;
+    while (nextRecord(NEWS_SOURCE_RENAMES, pos, fields, sizes, 2)) {
+      if (NEWS_SOURCE == oldId) {
+        renamed = newId;
+        break;
+      }
+    }
+    NEWS_SOURCE = renamed;
+    findNewsSource(NEWS_SOURCE, src);
+  }
+  nc.url = src.url;
+  nc.sorted = src.flags[0] == 's';
+  newsLabel = src.name;
+  nc.windowHours = NEWS_HOURS;
+  nc.maxItems = NEWS_COUNT;
+  nc.widenIfEmpty = NEWS_WIDEN;
+  nc.exclude = NEWS_EXCLUDE;
+  newsClient.configure(nc);
+}
+
+// "hace 12 min" / "hace 3 h" for a headline published at the given UTC time.
+String newsAge(uint32_t published) {
+  time_t nowUtc = time(nullptr);
+  if (published == 0 || nowUtc < (time_t)published) {
+    return "";
+  }
+  long minutes = (nowUtc - published) / 60;
+  String text = TF(minutes < 60 ? T_AGO_MIN : T_AGO_HOURS);
+  text.replace("{}", String(minutes < 60 ? minutes : minutes / 60));
+  return text;
+}
+
 void handleSaveNews() {
   NEWS_ENABLED = server.hasArg("displaynews");
-  NEWS_API_KEY = argText("newsApiKey");
-  NEWS_API_KEY.trim();
   String source = argText("newssource");
   source.trim();
   if (source != "") {
     NEWS_SOURCE = source;  // never save an empty source
   }
+  NEWS_HOURS = server.arg("newshours").toInt();
+  NEWS_COUNT = server.arg("newscount").toInt();
+  NEWS_ALL = server.arg("newsall") == "1";
+  NEWS_PREFIX = server.hasArg("newsprefix");
+  NEWS_WIDEN = server.hasArg("newswiden");
+  NEWS_EXCLUDE = argText("newsexclude");
+  NEWS_EXCLUDE.trim();
   invalidateClock();
-  writeCityIds();
-  newsClient.updateNews();
+  writeCityIds();  // also sanitizes the numbers
+  applyNewsSettings();
+  newsIndex = 0;
+  if (NEWS_ENABLED) {
+    newsClient.update();
+  }
   redirectTo("/configurenews?ok");
+}
+
+//************************************************************
+// Firmware update
+//************************************************************
+
+String updateError = "";  // "" while the upload goes well
+
+void handleUpdatePage() {
+  pageStart(TF(T_FW_TITLE), PAGE_NONE, 0);
+  html.p(PSTR("<section class=c><h1>"));
+  html.p(T(T_FW_TITLE));
+  html.p(PSTR("</h1><dl><div><dt>"));
+  html.p(T(T_FW_INSTALLED));
+  html.p(PSTR("</dt><dd>"));
+  html.s(String(VERSION));
+  html.p(PSTR("</dd></div><div><dt>"));
+  html.p(T(T_FW_SPACE));
+  html.p(PSTR("</dt><dd>"));
+  html.n(ESP.getFreeSketchSpace() / 1024);
+  html.p(PSTR(" KB</dd></div></dl><p class=m>"));
+  html.p(T(T_FW_HELP));
+  html.p(PSTR("</p><form id=fw method=post action=\"/update\" enctype=\"multipart/form-data\"><label><span>"));
+  html.p(T(T_FW_FILE));
+  html.p(PSTR("</span><input type=file name=firmware accept=\".bin,.bin.gz\" required></label>"
+              "<progress id=pg max=100 value=0 hidden></progress><p class=m id=st hidden>"));
+  html.p(T(T_FW_UPLOADING));
+  html.p(PSTR("</p><div class=sv><button class=\"b p\">"));
+  html.p(T(T_FW_BUTTON));
+  html.p(PSTR("</button></div></form></section>"
+  // Upload with a progress bar; without JavaScript the form is sent as usual.
+              "<script>document.getElementById('fw').onsubmit=function(e){"
+              "var f=this,x=new XMLHttpRequest(),p=document.getElementById('pg');"
+              "if(!f.firmware.files.length)return true;e.preventDefault();"
+              "f.querySelector('button').disabled=true;p.hidden=document.getElementById('st').hidden=false;"
+              "x.upload.onprogress=function(v){if(v.lengthComputable)p.value=v.loaded*100/v.total};"
+              "x.onload=function(){document.open();document.write(x.responseText);document.close()};"
+              "x.onerror=function(){f.onsubmit=null;f.submit()};"
+              "x.open('POST','/update');x.send(new FormData(f))}</script>"));
+  pageEnd();
+}
+
+static void setUpdateError() {
+  StreamString text;
+  Update.printError(text);
+  updateError = text;
+  updateError.trim();
+  if (updateError == "") {
+    updateError = F("error");
+  }
+}
+
+// Receives the file in pieces and writes it to the free half of the flash.
+void handleUpdateUpload() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    updateError = "";
+    Serial.println(String(F("Actualizando firmware: ")) + upload.filename);
+    if (upload.filename == "") {
+      updateError = TF(T_FW_NO_FILE);
+      return;
+    }
+    uint32_t maxSketchSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+    if (!Update.begin(maxSketchSpace, U_FLASH)) {
+      setUpdateError();
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE && updateError == "") {
+    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      setUpdateError();
+    }
+  } else if (upload.status == UPLOAD_FILE_END && updateError == "") {
+    if (!Update.end(true)) {  // true: the size is what was received
+      setUpdateError();
+    }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    Update.end();
+    updateError = F("aborted");
+  }
+  esp_yield();
+}
+
+// Called once the upload is over: shows the result and restarts on success.
+void handleUpdateDone() {
+  if (updateError == "" && !Update.isFinished()) {
+    updateError = TF(T_FW_NO_FILE);
+  }
+  if (updateError != "") {
+    messagePage(TF(T_ERROR), String(TF(T_FW_FAILED)) + updateError, 0);
+    return;
+  }
+  messagePage(TF(T_FW_DONE), TF(T_FW_DONE_TEXT), 25);
+  delay(500);
+  ESP.restart();
 }
 
 //************************************************************
@@ -794,6 +993,8 @@ void handleApiStatus() {
   doc["version"] = VERSION;
   doc["uptime_s"] = (uint32_t)(micros64() / 1000000ULL);
   doc["reset_reason"] = ESP.getResetReason();
+  doc["reset_info"] = ESP.getResetInfo();
+  doc["last_crash"] = lastCrash;
   doc["language"] = FPSTR(T(T_HTML_LANG));
 
   JsonObject memory = doc["memory"].to<JsonObject>();
@@ -836,7 +1037,34 @@ void handleApiStatus() {
   JsonObject news = doc["news"].to<JsonObject>();
   news["enabled"] = NEWS_ENABLED;
   news["source"] = NEWS_SOURCE;
-  news["first_headline"] = newsClient.getTitle(0);
+  news["name"] = newsLabel;
+  news["url"] = newsClient.config().url;
+  news["hours"] = NEWS_HOURS;
+  news["count"] = newsClient.count();
+  {
+    const NewsClient::Stats& st = newsClient.stats();
+    JsonObject fetch = news["last_fetch"].to<JsonObject>();
+    fetch["http_code"] = st.httpCode;
+    fetch["error"] = st.error;
+    fetch["stop"] = st.stop;
+    fetch["bytes"] = st.bytes;
+    fetch["items_seen"] = st.itemsSeen;
+    fetch["items_in_window"] = st.itemsInWindow;
+    fetch["widened"] = st.widened;
+    fetch["connect_ms"] = st.connectMs;
+    fetch["total_ms"] = st.totalMs;
+    fetch["tls_resumed"] = st.resumed;
+    fetch["heap_before"] = st.heapBefore;
+    fetch["block_before"] = st.blockBefore;
+    fetch["heap_min"] = st.heapMin;
+    fetch["failed_allocs"] = st.oom;
+  }
+  JsonArray headlines = news["headlines"].to<JsonArray>();
+  for (int i = 0; i < newsClient.count(); i++) {
+    JsonObject it = headlines.add<JsonObject>();
+    it["title"] = newsClient.getTitle(i);
+    it["age_min"] = newsClient.getPublished(i) ? (long)(time(nullptr) - newsClient.getPublished(i)) / 60 : -1;
+  }
 
   JsonObject octoprint = doc["octoprint"].to<JsonObject>();
   octoprint["enabled"] = OCTOPRINT_ENABLED;
