@@ -273,11 +273,6 @@ void loop() {
     MDNS.update();
   }
 
-  if (showBusy()) {
-    // Beep, flash or animation before an alert (alerts.ino)
-    checkDisplay();
-    return;
-  }
   if (scrolling) {
     // The text uses the whole display: advance it and come back on the next pass.
     scrollStep();
@@ -608,7 +603,6 @@ void enableDisplay(boolean enable) {
   } else {
     matrix.shutdown(true);
     scrolling = false;
-    stopShow();
     Serial.println(String(F("El Display fue apagado: ")) + String(now()));
     displayOffEpoch = lastEpoch;
   }
@@ -754,8 +748,6 @@ void writeCityIds() {
     f.print(F("fcTomorrow=")); f.println(SUMMARY_TOMORROW);
     f.print(F("fcToday=")); f.println(SUMMARY_TODAY);
     f.print(F("fcBeep=")); f.println(ALERT_BEEP);
-    f.print(F("fcFlash=")); f.println(ALERT_FLASH);
-    f.print(F("fcAnim=")); f.println(ALERT_ANIMATION);
   }
   f.close();
   readCityIds();
@@ -920,8 +912,6 @@ void readCityIds() {
     readFlag(line, F("fcTomorrow="), SUMMARY_TOMORROW);
     readFlag(line, F("fcToday="), SUMMARY_TODAY);
     readFlag(line, F("fcBeep="), ALERT_BEEP);
-    readFlag(line, F("fcFlash="), ALERT_FLASH);
-    readFlag(line, F("fcAnim="), ALERT_ANIMATION);
     if (line.startsWith(F("fcWindKmh="))) {
       ALERT_WIND_KMH = line.substring(10).toInt();
     }

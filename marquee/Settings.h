@@ -115,8 +115,6 @@ boolean ALERT_CHANGE = true;      // tomorrow 6°C colder or warmer than today (
 boolean SUMMARY_TOMORROW = true;  // tomorrow's forecast from 22:00
 boolean SUMMARY_TODAY = true;     // today's forecast from 6:00 to 10:00
 boolean ALERT_BEEP = true;        // beep the first time an alert shows up
-boolean ALERT_FLASH = true;       // flash the display the first time an alert shows up (not with an animation)
-boolean ALERT_ANIMATION = true;   // rain / storm animation before the text
 
 // OctoPrint Monitoring -- Monitor your 3D printer OctoPrint Server
 boolean OCTOPRINT_ENABLED = false;

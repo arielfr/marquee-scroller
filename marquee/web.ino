@@ -877,8 +877,6 @@ void handleForecastConfigure() {
   html.p(T(T_FC_NOTICE));
   html.p(PSTR("</h2>"));
   checkboxRow(PSTR("fcbeep"), T(T_FC_BEEP), ALERT_BEEP);
-  checkboxRow(PSTR("fcflash"), T(T_FC_FLASH), ALERT_FLASH);
-  checkboxRow(PSTR("fcanim"), T(T_FC_ANIM), ALERT_ANIMATION);
   html.p(PSTR("<p class=m>"));
   html.p(T(T_FC_NOTICE_NOTE));
   html.p(PSTR("</p></section></div>"));
@@ -903,8 +901,6 @@ void handleSaveForecast() {
   SUMMARY_TODAY = server.hasArg(F("fctoday"));
   SUMMARY_TOMORROW = server.hasArg(F("fctomorrow"));
   ALERT_BEEP = server.hasArg(F("fcbeep"));
-  ALERT_FLASH = server.hasArg(F("fcflash"));
-  ALERT_ANIMATION = server.hasArg(F("fcanim"));
   writeCityIds();  // also sanitizes the numbers
   if (FORECAST_ENABLED && forecastClient.lastUpdate() == 0) {
     forecastClient.update();
@@ -915,8 +911,6 @@ void handleSaveForecast() {
 // "Try an alert": the beep, flash, animation and text of a new rain alert, right now.
 void handleTestAlert() {
   if (displayOn) {
-    scrolling = false;
-    stopShow();
     showTestAlert();
   }
   redirectTo(F("/configureforecast?test"));

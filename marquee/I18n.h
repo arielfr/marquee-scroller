@@ -127,12 +127,10 @@ extern uint8_t uiLang;
   X(T_FC_TODAY, "Pronóstico del día, de 6 a 10 h", "Today's forecast, from 6 to 10 AM") \
   X(T_FC_TOMORROW, "Pronóstico de mañana, desde las 22 h", "Tomorrow's forecast, from 10 PM") \
   X(T_FC_NOTICE, "Aviso de alerta nueva", "New alert notice") \
-  X(T_FC_BEEP, "Bip", "Beep") \
-  X(T_FC_FLASH, "Destello de la pantalla", "Flash the display") \
-  X(T_FC_ANIM, "Animación de lluvia y tormenta", "Rain and storm animation") \
-  X(T_FC_NOTICE_NOTE, "El bip y el destello son solo la primera vez que aparece cada alerta (si hay animación de lluvia o tormenta, no destella); después se sigue mostrando en silencio en cada pasada del texto.", "The beep and the flash only happen the first time each alert shows up (no flash when there is a rain or storm animation); after that it keeps showing quietly on every text scroll.") \
-  X(T_FC_TEST, "Probar una alerta", "Try an alert") \
-  X(T_FC_TEST_SENT, "Alerta de prueba en la pantalla.", "Test alert on the display.") \
+  X(T_FC_BEEP, "Bip con cada alerta nueva", "Beep on each new alert") \
+  X(T_FC_NOTICE_NOTE, "El bip suena solo la primera vez que aparece cada alerta; después se sigue mostrando en silencio en cada pasada del texto.", "The beep only sounds the first time each alert shows up; after that it keeps showing quietly on every text scroll.") \
+  X(T_FC_TEST, "Probar las alertas", "Try the alerts") \
+  X(T_FC_TEST_SENT, "Alertas de prueba en la pantalla.", "Test alerts on the display.") \
   X(T_FC_TEST_OFF, "La pantalla está apagada: encendela para probar.", "The display is off: turn it on to try.") \
   X(T_FC_NOTE, "Datos de Open-Meteo (sin API key) para la latitud y longitud de Ajustes. Se descargan junto con el clima.", "Data from Open-Meteo (no API key) for the latitude and longitude in Settings. Downloaded together with the weather.") \
   X(T_FC_NONE, "Sin alertas por ahora.", "No alerts right now.") \
@@ -248,7 +246,7 @@ inline const __FlashStringHelper* TF(TextId id) { return FPSTR(T(id)); }
 // bytes ICON_CELL + 2n, ICON_CELL + 2n + 1, which scrollStep() draws as an 11x8 icon.
 #define ICON_CODEPOINT 0xE000
 #define ICON_CELL 0x10
-#define ICON_COUNT 6
+#define ICON_COUNT 7
 // Text copied to a String converted for the LED matrix font (UTF-8 -> CP437 bytes).
 String forDisplay(const String& utf8);
 // Day 1..7 (TimeLib weekday) / month 1..12 names.

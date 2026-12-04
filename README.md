@@ -17,11 +17,11 @@ page served by the clock itself at **http://clock.local**.
 - **Weather alerts** from [Open-Meteo](https://open-meteo.com/) (free, no API key): "Rain in
   40 minutes, take an umbrella" (next 2 hours), when the rain stops, thunderstorms and strong
   wind gusts (next 12 hours), and in the evening frost or a sudden temperature change for
-  tomorrow. Each alert has a small animated icon in the text; rain and storms get a short
-  animation first. The first time an alert shows up the clock beeps (and flashes the display
-  when there is no animation); after that it keeps showing quietly. Plus tomorrow's forecast
+  tomorrow. Each alert has a small animated icon in the text (rain falling, lightning, sun,
+  wind, a turning snowflake, a thermometer going up or down). The first time an alert shows
+  up the clock beeps; after that it keeps showing quietly. Plus tomorrow's forecast
   from 22:00 to midnight and today's from 6:00 to 10:00 (at night only the current weather). Every alert, the summaries, the beep, the flash and the animation
-  can be turned on or off (menu → Forecast), and a button shows a test alert.
+  can be turned on or off (menu → Forecast), and a button shows every alert as a test.
 - **Spanish or English**: one setting switches the web interface, the texts on the display
   (days, months, weather labels, messages) and the weather description. The display shows
   letters without accents (á → a, ñ → n).
@@ -146,7 +146,7 @@ comes from the clock and is cached. The tab and button names below are the Spani
 |---|---|
 | Inicio | Current weather, active alerts with today / tomorrow, OctoPrint status, news and the action buttons below |
 | Ajustes | Language, time zone, 12/24 h, weather items, custom message, night mode, brightness, scroll speed and intervals |
-| Pronóstico | Alerts (rain, rain stopping, storm, gusts and their threshold, frost, temperature change), morning / evening summaries, beep, flash, animation and a "try an alert" button |
+| Pronóstico | Alerts (rain, rain stopping, storm, gusts and their threshold, frost, temperature change), morning / evening summaries, beep and a "try the alerts" button |
 | Noticias / OctoPrint | Settings for each integration (the saved OctoPrint password is never shown) |
 | Reloj ancho | Wide clock format (only with 8 or more modules) |
 | Actualizar datos | Downloads weather and news now |
