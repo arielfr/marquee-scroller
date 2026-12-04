@@ -1,8 +1,8 @@
 # Marquee Scroller
 
 A WiFi LED clock built on a Wemos D1 Mini (ESP8266) and a MAX7219 dot matrix display.
-It shows the time and, every few minutes, scrolls the weather, forecast alerts, news
-headlines, your own message and the progress of your 3D printer, with small animated icons.
+It shows the time and, every few minutes, scrolls the weather, forecast alerts, the
+matches of your football team, news headlines, your own message and the progress of your 3D printer, with small animated icons.
 Everything is configured from a web page served by the clock itself at
 **http://clock.local**, in Spanish or English.
 
@@ -33,6 +33,7 @@ turned on or off, and most have an animated icon:
 |---|---|---|
 | Special date (that day only) | "¡Feliz Navidad!" | Tree, fireworks, π, sun / snow, pumpkin, cake |
 | Forecast alerts | "Lluvia en 40 minutos, llevá paraguas" | Rain, sun, storm, wind, snowflake, thermometer |
+| Football | "Rosario Central 0-1 Boca 23'", "Boca ganó 2-1 a Rosario Central", "Hoy 22:00: Rosario Central vs Boca" | Rolling ball |
 | Today / tomorrow | "Mañana: nublado, 16/29°C" (22:00 to midnight; today's from 6 to 10) | — |
 | Date | "Viernes 4 Dic" | — |
 | City | "Montevideo" | — |
@@ -65,6 +66,31 @@ in the settings, downloaded together with the weather:
 
 The first time an alert shows up the clock beeps; after that it keeps showing quietly on
 every scroll. It counts as new again once it has been gone for an hour.
+
+### Football
+
+Follows one team of Argentina, Spain or England (first and second division), in every
+competition it plays: league, cups and friendlies. The data comes from ESPN's public site
+API (`site.api.espn.com`): no API key, plain HTTP. It is not an official API: if ESPN changes
+it, the clock simply shows nothing new and the Fútbol tab shows the error.
+
+- **Match events**, each with its own switch: kick-off, goals ("¡Gol de Boca! Merentiel 23'
+  - Rosario Central 0-1 Boca", with a goal animation for your team's goals), half time with
+  the score, and the final score (with extra time or penalties when there were any). When
+  your team wins, a victory animation plays first. A suspended match is said too. Each event
+  beeps (two short notes) and plays as soon as no text is scrolling.
+- **In the scrolling text:** the live score with the minute, the next match when it is today
+  or tomorrow ("Hoy 22:00: Rosario Central vs Boca (Argentine LPF)"), and today's result
+  until midnight ("Boca ganó 2-1 a Rosario Central").
+
+How it works: the next matches of the team are downloaded at start, every 3 hours, when the
+team changes and after each match (only the first two are read: ~20-30 KB of an answer that
+can be 250 KB). From 5 minutes before kick-off the match is asked about every minute (~8 KB)
+until it ends; each answer is compared with the previous one to find what is new. ESPN is
+never asked while a text is scrolling, so an event can show up to a scroll later. After a
+restart the first answer is only the starting point, so nothing old is announced; the id of
+today's match is kept in `/fb.txt` so its result comes back after a power cut. At night the
+match is followed quietly.
 
 ### Special dates
 
@@ -167,8 +193,8 @@ settings live in the clock; "Borrar ajustes" in the web page goes back to them.
 3. **Ajustes (Settings):** language, time zone, the
    [OpenWeatherMap](https://openweathermap.org/) API key (free; needed for the weather),
    latitude and longitude, and what to show.
-4. **Optional:** forecast alerts (Pronóstico), special dates and birthdays (Fechas), a
-   newspaper (Noticias) and your OctoPrint server.
+4. **Optional:** forecast alerts (Pronóstico), special dates and birthdays (Fechas), your
+   football team (Fútbol), a newspaper (Noticias) and your OctoPrint server.
 
 ## Web interface
 
@@ -179,10 +205,11 @@ are the Spanish ones.
 
 | Tab | What it has |
 |---|---|
-| Inicio | Current weather with sunrise, sunset and moon; forecast alerts with today / tomorrow; OctoPrint status; news; and the buttons below |
+| Inicio | Current weather with sunrise, sunset and moon; forecast alerts with today / tomorrow; your football team (next match, live score, today's result); OctoPrint status; news; and the buttons below |
 | Ajustes | Language; time zone, 12/24 h, blinking colon, sweep on the hour; OpenWeatherMap key, location, units and which weather items to show (sun and moon included); custom message, night mode times, brightness, scroll speed and how often to refresh and to scroll |
 | Pronóstico | A main switch, one switch and a "Probar" (try) button for each alert, the gust threshold, the today / tomorrow summaries, the beep, and "Probar todas las alertas" |
 | Fechas | One switch and a "Probar" button for each special date, and the birthday list (day/month and name) |
+| Fútbol | A main switch; the league and the team (the list of teams comes from ESPN); a switch and a "Probar" button for each match event (kick-off, half time, final, goals); next matches and today's result in the text; the beep |
 | Noticias | Newspaper, period, one headline per scroll or all of them, words to hide (the 5 newest headlines are kept) |
 | OctoPrint | Address, port and API key of your server (the saved password is never shown) |
 | Reloj ancho | Wide clock format (only with 8 or more modules) |
@@ -216,6 +243,7 @@ debugging or for Home Assistant. It never includes API keys or passwords.
 | `weather` | City, temperature, description, last refresh, error |
 | `forecast` | Active alerts, today / tomorrow, the rain of the next 2.5 hours, error |
 | `news` | Newspaper, headlines and the numbers of the last download |
+| `football` | Team, the followed match (state, minute, score, goals), the next matches, today's result, next request, error |
 | `octoprint` | State and progress |
 
 ```bash
@@ -236,7 +264,8 @@ BearSSL's small-buffer mode), so the feed is read a few bytes at a time and neve
 memory, the connection is closed as soon as the newest headlines are in, and the clock runs
 at 160 MHz to halve the TLS work. A download takes 0.3 to 5 seconds (never in the middle of
 a scroll). When there is not enough free memory it is skipped and the previous headlines
-stay. Weather and forecast use plain HTTP and take little.
+stay. Weather, forecast and football use plain HTTP and take little (a football request
+needs ~2.5 KB while it runs).
 
 ### Source files (`marquee/`)
 
@@ -248,8 +277,9 @@ stay. Weather and forecast use plain HTTP and take little.
 | `alerts.ino` | Forecast alerts and summaries, the beep of new alerts |
 | `sky.ino` | Sunrise / sunset and the moon phase |
 | `celebrations.ino` | Special dates, their animations and the birthdays |
+| `football.ino`, `footballfx.ino` | Football: when to ask ESPN, match events, texts; the goal and victory animations |
 | `icons.ino`, `Icons.h` | The animated 11×8 icons of the scrolling text |
-| `OpenWeatherMapClient`, `ForecastClient`, `NewsClient`, `OctoPrintClient` | One client per service |
+| `OpenWeatherMapClient`, `ForecastClient`, `FootballClient`, `NewsClient`, `OctoPrintClient` | One client per service |
 | `TimeFormat` | NTP time and the time zone list |
 | `I18n` | Every text in Spanish and English; the conversion of text for the LED font |
 | `HtmlWriter.h`, `WebStyle.h` | Page streaming and the style sheet |
