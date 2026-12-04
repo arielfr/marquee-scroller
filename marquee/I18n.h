@@ -9,6 +9,7 @@
 // An English entry written as nullptr-like "" falls back to Spanish (shared texts).
 // Adding a language: add a column, a table and a LANG_xx value.
 #include <Arduino.h>
+#include "Icons.h"
 
 enum Lang : uint8_t { LANG_ES = 0, LANG_EN = 1, LANG_COUNT };
 extern uint8_t uiLang;
@@ -164,6 +165,7 @@ extern uint8_t uiLang;
   X(T_WIFI_FORGOTTEN_TEXT, "El reloj se reinicia y abre la red WiFi {} durante 3 minutos. Conectate a ella desde el celular para elegir la nueva red.", "The clock restarts and opens the WiFi network {} for 3 minutes. Connect to it from your phone to choose the new network.") \
   /* display (LED matrix) */ \
   X(D_HELLO, "hola", "hello") \
+  X(D_GOOD_NIGHT, "Buenas noches", "Good night") \
   X(D_MAXMIN, "Máx/Mín:", "High/Low:") \
   X(D_HUMIDITY, "Humedad:", "Humidity:") \
   X(D_WIND, "Viento: ", "Wind: ") \
@@ -243,11 +245,6 @@ enum TextId : uint16_t { I18N_TEXTS(I18N_ENUM) T_COUNT };
 PGM_P T(TextId id);
 // Same, as F() string (for String += / Serial / functions taking __FlashStringHelper*).
 inline const __FlashStringHelper* TF(TextId id) { return FPSTR(T(id)); }
-// Icons inside a display text: the private-use character ICON_CODEPOINT + n becomes the two
-// bytes ICON_CELL + 2n, ICON_CELL + 2n + 1, which scrollStep() draws as an 11x8 icon.
-#define ICON_CODEPOINT 0xE000
-#define ICON_CELL 0x10
-#define ICON_COUNT 7
 // Text copied to a String converted for the LED matrix font (UTF-8 -> CP437 bytes).
 String forDisplay(const String& utf8);
 // Day 1..7 (TimeLib weekday) / month 1..12 names.

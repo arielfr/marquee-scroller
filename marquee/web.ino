@@ -1210,7 +1210,9 @@ void handleApiStatus() {
   clock["format_24h"] = IS_24HOUR;
 
   JsonObject display = doc["display"].to<JsonObject>();
-  display["on"] = displayOn;
+  display["on"] = displayOn;  // what the clock sends to the LEDs (the chips can't be read back)
+  display[F("night_mode_now")] = scheduledDisplayState == 0;
+  display[F("matrix_refreshes")] = matrixRefreshes;
   display["brightness"] = displayIntensity;
   display["scrolling"] = scrolling;
   display["night_mode_on"] = timeDisplayTurnsOn;

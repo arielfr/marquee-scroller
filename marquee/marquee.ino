@@ -33,6 +33,7 @@
 #define HOSTNAME "CLOCK-"   // WiFi setup hotspot: CLOCK-<chip id>
 #define MDNS_NAME "clock"  // http://clock.local, OTA and DHCP hostname
 #define WIFI_PORTAL_TIMEOUT_S 180  // setup hotspot stays open 3 minutes, then restart and retry
+#define NIGHT_GRACE_MIN 5  // started during night mode: the display stays on this long first
 #define CONFIG "/conf.txt"
 #define BUZZER_PIN  D2
 
@@ -72,6 +73,10 @@ int scrollFrame = 0;
 int scrollFrames = 0;
 unsigned long lastScrollStep = 0;
 boolean scrolling = false;
+boolean offAfterScroll = false;
+boolean bootServicesUp = false;
+uint32_t matrixRefreshes = 0;  // times the LED chips were configured again (refreshMatrix())
+unsigned long nightGraceUntil = 0;  // millis(): night mode waits until then after a start-up  // web server running: start-up waits answer it (boot.ino)  // night mode: turn the display off when the text ends
 
 // What the clock currently shows: it is redrawn only when this changes.
 String lastClockDrawn = "";
@@ -161,27 +166,7 @@ void setup() {
   Serial.println(F("Matriz creada"));
   matrix.fillScreen(LOW); // show black
   matrix.cp437(true);  // font glyph numbering used by forDisplay() (e.g. the degree sign)
-  centerPrint(TF(D_HELLO));
-
-  tone(BUZZER_PIN, 415, 500);
-  delay(500 * 1.3);
-  tone(BUZZER_PIN, 466, 500);
-  delay(500 * 1.3);
-  tone(BUZZER_PIN, 370, 1000);
-  delay(1000 * 1.3);
-  noTone(BUZZER_PIN);
-
-  for (int inx = 0; inx <= 15; inx++) {
-    matrix.setIntensity(inx);
-    delay(100);
-  }
-  for (int inx = 15; inx >= 0; inx--) {
-    matrix.setIntensity(inx);
-    delay(60);
-  }
-  delay(1000);
-  matrix.setIntensity(displayIntensity);
-  //noTone(BUZZER_PIN);
+  bootLedTest();  // LED test with the start-up melody, ends on "hola" (boot.ino)
 
   //WiFiManager
   //Local intialization. Once its business is done, there is no need to keep it around
@@ -200,12 +185,15 @@ void setup() {
 
   String hostname(HOSTNAME);
   hostname += String(ESP.getChipId(), HEX);
-  if (!wifiManager.autoConnect((const char *)hostname.c_str())) {// new addition
+  // The saved network first, with the WiFi animation; without one (or if it does not answer)
+  // WiFiManager opens the setup hotspot.
+  if (!bootConnectWifi(20000) && !wifiManager.autoConnect((const char *)hostname.c_str())) {
     delay(3000);
     WiFi.disconnect(true);
     ESP.reset();
     delay(5000);
   }
+  bootShowConnected();  // WiFi icon + check mark (boot.ino)
 
   // Time comes from NTP; the zone rules (incl. daylight saving) were applied by readCityIds()
   startNtpClock();
@@ -247,17 +235,22 @@ void setup() {
       MDNS.begin(MDNS_NAME);  // ArduinoOTA starts mDNS when OTA is enabled
     }
     MDNS.addService("http", "tcp", WEBSERVER_PORT);
+    bootServicesUp = true;
     Serial.println(F("Servidor iniciado"));
     // Print the IP address
     String webAddress = "http://" + WiFi.localIP().toString() + ":" + String(WEBSERVER_PORT) + "/";
     Serial.println(String(F("Use this URL : ")) + webAddress);
-    scrollMessage(" v" + String(VERSION) + "  IP: " + WiFi.localIP().toString() + "  " + String(MDNS_NAME) + ".local  ");
+    scrollMessage(" v" + String(VERSION) + "  " + iconText(ICON_WIFI) + WiFi.localIP().toString() + "  " + iconText(ICON_HOME) + String(MDNS_NAME) + ".local  ");
   } else {
     Serial.println(F("La interfaz Web esta desactivada"));
     scrollMessage(TF(D_WEB_OFF));
   }
 
+  bootRollToTime();  // "--:--" until NTP answers, then the digits roll into the time (boot.ino)
   flashLED(1, 500);
+  // Restarted (or plugged in) at night: show the clock a few minutes before night mode turns
+  // the display off, so it doesn't go dark right after starting.
+  nightGraceUntil = millis() + NIGHT_GRACE_MIN * 60000UL;
 }
 
 //************************************************************
@@ -285,9 +278,15 @@ void loop() {
     getWeatherData();
   }
   checkDisplay(); // this will see if we need to turn it on or off for night mode.
+  if (scrolling) {
+    return;  // night mode started its "good night": nothing may replace it
+  }
 
   if (lastMinute != zeroPad(minute())) {
     lastMinute = zeroPad(minute());
+    if (displayOn) {
+      refreshMatrix();  // once a minute, so a glitch of the LED chips never lasts
+    }
 
     if (OCTOPRINT_ENABLED) {
       if (displayOn && ((printerClient.isOperational() || printerClient.isPrinting()) || printerCount == 0)) {
@@ -303,7 +302,7 @@ void loop() {
     // Nothing to scroll while the display is off (night mode)
     if (displayOn) {
       if (weatherClient.getError() != "") {
-        startScroll(weatherClient.getError());
+        startScroll(errorText(weatherClient.getError()));
         return;
       }
       displayRefreshCount--;
@@ -341,7 +340,7 @@ String buildScrollMessage() {
     msg += weatherClient.getCity(0) + F("  ");
   }
 
-  msg += temperature + getTempSymbol() + F("  ");
+  msg += iconText(weatherIcon(weatherClient.getIcon(0))) + temperature + getTempSymbol() + F("  ");
 
   //show high/low temperature
   if (SHOW_HIGHLOW) {
@@ -352,27 +351,30 @@ String buildScrollMessage() {
     msg += description + F("  ");
   }
   if (SHOW_HUMIDITY) {
-    msg += String(TF(D_HUMIDITY)) + weatherClient.getHumidityRounded(0) + F("%  ");
+    msg += iconText(ICON_DROP) + TF(D_HUMIDITY) + weatherClient.getHumidityRounded(0) + F("%  ");
   }
   if (SHOW_WIND) {
-    msg += String(TF(D_WIND)) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
+    msg += iconText(ICON_WIND) + TF(D_WIND) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
   }
   //line to show barometric pressure
   if (SHOW_PRESSURE) {
     msg += String(TF(D_PRESSURE)) + weatherClient.getPressure(0) + getPressureSymbol() + F("  ");
   }
 
-  msg += marqueeMessage + F(" ");
+  if (marqueeMessage != "") {
+    msg += iconText(ICON_HEART) + marqueeMessage + F("  ");
+  }
 
   if (NEWS_ENABLED && newsClient.count() > 0) {
-    msg += F("  ");
+    // a newspaper before each headline
+    msg += F("  ") + iconText(ICON_NEWS);
     if (NEWS_PREFIX && newsLabel != "") {
       msg += newsLabel + F(": ");
     }
     if (NEWS_ALL) {
       for (int i = 0; i < newsClient.count(); i++) {
         if (i > 0) {
-          msg += F("  |  ");
+          msg += F("   ") + iconText(ICON_NEWS);
         }
         msg += newsClient.getTitle(i);
       }
@@ -386,7 +388,7 @@ String buildScrollMessage() {
     msg += F("  ");
   }
   if (OCTOPRINT_ENABLED && printerClient.isPrinting()) {
-    msg += String(F("  ")) + printerClient.getFileName() + F(" ");
+    msg += String(F("  ")) + iconText(ICON_PRINTER) + printerClient.getFileName() + F(" ");
     msg += String(F("(")) + printerClient.getProgressCompletion() + F("%)  ");
   }
   return msg;
@@ -470,7 +472,7 @@ void getWeatherData() //client function to send/receive GET request data.
 
     weatherClient.updateWeather();
     if (weatherClient.getError() != "") {
-      startScroll(weatherClient.getError());
+      startScroll(errorText(weatherClient.getError()));
     }
   }
 
@@ -503,7 +505,7 @@ void configModeCallback (WiFiManager *myWiFiManager) {
   Serial.println(F("Por favor conectar a AP"));
   Serial.println(myWiFiManager->getConfigPortalSSID());
   Serial.println(F("Para entrar a la configuracion del WIFI"));
-  scrollMessage(TF(D_CONNECT_AP) + String(myWiFiManager->getConfigPortalSSID()));
+  scrollMessage(String(F(" ")) + iconText(ICON_PHONE) + TF(D_CONNECT_AP) + String(myWiFiManager->getConfigPortalSSID()));
   centerPrint("wifi");
 }
 
@@ -589,15 +591,27 @@ int getMinutesFromLastDisplay() {
   return minutes;
 }
 
+// Sends the whole configuration to the MAX7219 chips again (they can't be read back). A dip
+// in the 5 V supply (many LEDs at high brightness, a weak USB charger) resets them to their
+// power-on state: off, scanning one row. Without this the display stayed black although the
+// clock kept "drawing" on it.
+void refreshMatrix() {
+  matrix.reset();                       // display test off, all rows, no decoding, on
+  matrix.setIntensity(displayIntensity);
+  matrix.write();                       // the current picture again
+  matrixRefreshes++;
+}
+
 void enableDisplay(boolean enable) {
   displayOn = enable;
+  offAfterScroll = false;
   if (enable) {
     if (getMinutesFromLastDisplay() >= minutesBetweenDataRefresh) {
       // The display has been off longer than the minutes between refresh -- need to get fresh data
       lastEpoch = 0; // this should force a data pull of the weather
       displayOffEpoch = 0;  // reset
     }
-    matrix.shutdown(false);
+    refreshMatrix();  // (not just shutdown(false): the chips may have reset meanwhile)
     invalidateClock();
     Serial.println(String(F("El display fue prendido: ")) + String(now()));
   } else {
@@ -640,14 +654,28 @@ void checkDisplay() {
   boolean shouldBeOn = (onAt < offAt) ? (nowAt >= onAt && nowAt < offAt)
                                       : (nowAt >= onAt || nowAt < offAt);
   int state = shouldBeOn ? 1 : 0;
+  if (!shouldBeOn && displayOn && millis() < nightGraceUntil) {
+    return;  // just started: night mode waits (the state is not taken, so it applies later)
+  }
   if (state == scheduledDisplayState) {
     return; // no switch since the last check: keep any manual change
   }
   scheduledDisplayState = state;
   if (shouldBeOn != displayOn) {
     Serial.println(String("Horario: ") + (shouldBeOn ? "prender" : "apagar") + F(" el display (") + zeroPad(hour()) + F(":") + zeroPad(minute()) + F(")"));
-    enableDisplay(shouldBeOn);
+    if (shouldBeOn) {
+      enableDisplay(true);
+    } else {
+      // "Good night" with the sleeping moon, and off once it has gone by (scrollStep())
+      startScroll(String(F(" ")) + iconText(ICON_SLEEP) + TF(D_GOOD_NIGHT) + F("  "));
+      offAfterScroll = true;
+    }
   }
+}
+
+// Error text for the display: a "no WiFi" icon when the WiFi is down, a warning otherwise.
+String errorText(const String& error) {
+  return String(F(" ")) + iconText(WiFi.status() == WL_CONNECTED ? ICON_WARNING : ICON_NO_WIFI) + error;
 }
 
 // Mounts LittleFS. Firmware before 2.17 used SPIFFS on the same flash area: the first time
@@ -990,6 +1018,10 @@ boolean scrollStep() {
     scrollText = "";
     matrix.setCursor(0, 0);
     invalidateClock();
+    if (offAfterScroll) {
+      offAfterScroll = false;
+      enableDisplay(false);  // night mode, after the "good night"
+    }
   }
   return scrolling;
 }

@@ -22,6 +22,14 @@ page served by the clock itself at **http://clock.local**.
   up the clock beeps; after that it keeps showing quietly. Plus tomorrow's forecast
   from 22:00 to midnight and today's from 6:00 to 10:00 (at night only the current weather). Every alert, the summaries, the beep, the flash and the animation
   can be turned on or off (menu → Forecast), and a button shows every alert as a test.
+- **Animated icons** in the scrolling text: the current weather (sun, moon, clouds, rain,
+  storm, snow, fog), a falling drop before the humidity, wind, a newspaper before each
+  headline, a beating heart before your message, the OctoPrint head moving, a warning or
+  "no WiFi" sign on errors, and a sleeping moon with "Good night" before night mode turns
+  the display off.
+- **Start-up animation** that shows what the clock is doing: an LED test with the melody
+  (every LED lights up, so a dead one shows), the WiFi arcs while it connects and a check
+  mark, then the digits roll like an odometer into the current time once NTP answers.
 - **Spanish or English**: one setting switches the web interface, the texts on the display
   (days, months, weather labels, messages) and the weather description. The display shows
   letters without accents (á → a, ñ → n).
@@ -113,7 +121,7 @@ settings live in the clock; use "Reset Settings" in the web page to go back to t
    network. The hotspot stays open for 3 minutes; then the clock restarts and tries again
    (so after a power cut it reconnects on its own once the router is back).
 2. **Web page.** Once connected, the clock scrolls its version, IP address and
-   `clock.local`. Open http://clock.local in a browser.
+   `clock.local`, then rolls into the time. Open http://clock.local in a browser.
 3. **Configure** (menu → Configure):
    - **Time Zone**: your city.
    - **OpenWeatherMap API key**: free at [openweathermap.org](https://openweathermap.org/).
