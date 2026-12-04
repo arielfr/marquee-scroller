@@ -22,6 +22,7 @@ SOFTWARE.
 */
 
 #include "OctoPrintClient.h"
+#include "I18n.h"
 
 OctoPrintClient::OctoPrintClient(String ApiKey, String server, int port, String user, String pass) {
   updateOctoPrintClient(ApiKey, server, port, user, pass);
@@ -43,10 +44,10 @@ boolean OctoPrintClient::validate() {
   boolean rtnValue = false;
   printerData.error = "";
   if (String(myServer) == "") {
-    printerData.error += "Server address is required; ";
+    printerData.error += TF(D_E_OP_NO_SERVER);
   }
   if (myApiKey == "") {
-    printerData.error += "ApiKey is required; ";
+    printerData.error += TF(D_E_OP_NO_KEY);
   }
   if (printerData.error == "") {
     rtnValue = true;
@@ -77,7 +78,7 @@ void OctoPrintClient::getPrinterJobResults() {
     if (printClient.println() == 0) {
       Serial.println(F("OctoPrint Connection failed."));
       resetPrintData();
-      printerData.error = "Octoprint Connection Failed";
+      printerData.error = TF(D_E_OP_CONN);
       return;
     }
   } 
@@ -105,7 +106,7 @@ void OctoPrintClient::getPrinterJobResults() {
   if (!printClient.find(endOfHeaders)) {
     Serial.println(F("Invalid response"));
     resetPrintData();
-    printerData.error = "Invalid response";
+    printerData.error = TF(D_E_INVALID);
     return;
   }
 
@@ -115,7 +116,7 @@ void OctoPrintClient::getPrinterJobResults() {
   if (parseError) {
     Serial.println(String(F("OctoPrint Data Parsing failed: ")) + String(parseError.c_str()));
     resetPrintData();
-    printerData.error = "OctoPrint Data Parsing failed";
+    printerData.error = TF(D_E_OP_PARSE);
     return;
   }
   

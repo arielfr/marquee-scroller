@@ -26,6 +26,7 @@
 ***********************************************/
 
 #include "Settings.h"
+#include "I18n.h"
 
 #define VERSION "2.17"
 
@@ -80,7 +81,7 @@ NewsApiClient newsClient(NEWS_API_KEY, NEWS_SOURCE);
 int newsIndex = 0;
 
 // Weather Client
-String weatherLanguage = "sp";
+String weatherLanguage = "es";
 OpenWeatherMapClient weatherClient(APIKEY, LATITUDE, LONGITUDE, 1, IS_METRIC, weatherLanguage);
 
 // (some) Default Weather Settings
@@ -130,7 +131,8 @@ void setup() {
 
   Serial.println(F("Matriz creada"));
   matrix.fillScreen(LOW); // show black
-  centerPrint("hola");
+  matrix.cp437(true);  // font glyph numbering used by forDisplay() (e.g. the degree sign)
+  centerPrint(TF(D_HELLO));
 
   tone(BUZZER_PIN, 415, 500);
   delay(500 * 1.3);
@@ -223,7 +225,7 @@ void setup() {
     scrollMessage(" v" + String(VERSION) + "  IP: " + WiFi.localIP().toString() + "  " + String(MDNS_NAME) + ".local  ");
   } else {
     Serial.println(F("La interfaz Web esta desactivada"));
-    scrollMessage("La interfaz Web esta desactivada");
+    scrollMessage(TF(D_WEB_OFF));
   }
 
   flashLED(1, 500);
@@ -297,8 +299,12 @@ String buildScrollMessage() {
   msg += F(" ");
 
   if (SHOW_DATE) {
-    msg += dayName() + F(", ");
-    msg += monthName() + F(" ") + day() + F("  ");
+    msg += TF(dayId(weekday()));
+    if (uiLang == LANG_EN) {
+      msg += String(F(", ")) + TF(monthId(month())) + F(" ") + day() + F("  ");
+    } else {
+      msg += String(F(" ")) + day() + F(" ") + TF(monthId(month())) + F("  ");
+    }
   }
 
   if (SHOW_CITY) {
@@ -309,21 +315,21 @@ String buildScrollMessage() {
 
   //show high/low temperature
   if (SHOW_HIGHLOW) {
-    msg += String(F("Max/Min:")) + weatherClient.getHigh(0) + F("/") + weatherClient.getLow(0) + "" + getTempSymbol() + F("  ");
+    msg += String(TF(D_MAXMIN)) + weatherClient.getHigh(0) + F("/") + weatherClient.getLow(0) + "" + getTempSymbol() + F("  ");
   }
 
   if (SHOW_CONDITION) {
     msg += description + F("  ");
   }
   if (SHOW_HUMIDITY) {
-    msg += String(F("Humedad:")) + weatherClient.getHumidityRounded(0) + F("%  ");
+    msg += String(TF(D_HUMIDITY)) + weatherClient.getHumidityRounded(0) + F("%  ");
   }
   if (SHOW_WIND) {
-    msg += String(F("Viento: ")) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
+    msg += String(TF(D_WIND)) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
   }
   //line to show barometric pressure
   if (SHOW_PRESSURE) {
-    msg += String(F("Presion:")) + weatherClient.getPressure(0) + getPressureSymbol() + F("  ");
+    msg += String(TF(D_PRESSURE)) + weatherClient.getPressure(0) + getPressureSymbol() + F("  ");
   }
 
   msg += marqueeMessage + F(" ");
@@ -449,7 +455,7 @@ void configModeCallback (WiFiManager *myWiFiManager) {
   Serial.println(F("Por favor conectar a AP"));
   Serial.println(myWiFiManager->getConfigPortalSSID());
   Serial.println(F("Para entrar a la configuracion del WIFI"));
-  scrollMessage("Por favor conectar a AP: " + String(myWiFiManager->getConfigPortalSSID()));
+  scrollMessage(TF(D_CONNECT_AP) + String(myWiFiManager->getConfigPortalSSID()));
   centerPrint("wifi");
 }
 
@@ -677,6 +683,7 @@ void writeCityIds() {
     f.println("SHOW_PRESSURE=" + String(SHOW_PRESSURE));
     f.println("SHOW_HIGHLOW=" + String(SHOW_HIGHLOW));
     f.println("SHOW_DATE=" + String(SHOW_DATE));
+    f.println(String(F("language=")) + FPSTR(T(T_HTML_LANG)));
   }
   f.close();
   readCityIds();
@@ -810,6 +817,11 @@ void readCityIds() {
       SHOW_HIGHLOW = line.substring(line.lastIndexOf("SHOW_HIGHLOW=") + 13).toInt();
     }
     
+    if (line.startsWith(F("language="))) {
+      String code = line.substring(9);
+      code.trim();
+      uiLang = langFromCode(code);
+    }
     if (line.indexOf("SHOW_DATE=") >= 0) {
       SHOW_DATE = line.substring(line.lastIndexOf("SHOW_DATE=") + 10).toInt();
     }
@@ -821,13 +833,14 @@ void readCityIds() {
   newsClient.updateNewsClient(NEWS_API_KEY, NEWS_SOURCE);
   weatherClient.updateWeatherApiKey(APIKEY);
   weatherClient.setMetric(IS_METRIC);
+  weatherClient.setLang(FPSTR(T(T_OWM_LANG)));
   weatherClient.updateLocation(LATITUDE, LONGITUDE);
   printerClient.updateOctoPrintClient(OctoPrintApiKey, OctoPrintServer, OctoPrintPort, OctoAuthUser, OctoAuthPass);
 }
 
 // Starts scrolling a text; loop() advances it with scrollStep().
 void startScroll(const String& msg) {
-  scrollText = msg + F(" "); // add a space at the end
+  scrollText = forDisplay(msg) + F(" "); // one byte per glyph, plus a space at the end
   scrollFrame = 0;
   scrollFrames = width * scrollText.length() + matrix.width() - 1 - spacer;
   lastScrollStep = 0;

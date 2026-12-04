@@ -13,7 +13,10 @@ page served by the clock itself at **http://clock.local**.
   daylight saving changes are applied automatically. 12 or 24 hour format, optional
   blinking colon and PM indicator.
 - **Weather** from OpenWeatherMap: city, temperature, high/low, condition, humidity, wind
-  and pressure (each item can be turned on or off). Texts are in Spanish.
+  and pressure (each item can be turned on or off).
+- **Spanish or English**: one setting switches the web interface, the texts on the display
+  (days, months, weather labels, messages) and the weather description. The display shows
+  letters without accents (á → a, ñ → n).
 - **Custom message** of up to 60 characters added to the scrolling text.
 - **News headlines** from NewsAPI (optional).
 - **OctoPrint**: file name and progress while printing, plus a progress bar under the
@@ -113,13 +116,15 @@ settings live in the clock; use "Reset Settings" in the web page to go back to t
 
 ## Web interface
 
-A light, mobile-first page served by the clock itself (Spanish texts, automatic dark mode,
-no downloads from the Internet: its small style sheet comes from the clock and is cached).
+A light, mobile-first page served by the clock itself, in Spanish or English (Ajustes →
+Idioma / Settings → Language). Light or dark follows your device, and the ☀️/🌙 button in
+the top bar switches it. Nothing is downloaded from the Internet: the small style sheet
+comes from the clock and is cached. The tab and button names below are the Spanish ones.
 
 | Tab / button | What it does |
 |---|---|
 | Inicio | Current weather, OctoPrint status, news and the action buttons below |
-| Ajustes | Time zone, 12/24 h, weather items, custom message, night mode, brightness, scroll speed and intervals |
+| Ajustes | Language, time zone, 12/24 h, weather items, custom message, night mode, brightness, scroll speed and intervals |
 | Noticias / OctoPrint | Settings for each integration (the saved OctoPrint password is never shown) |
 | Reloj ancho | Wide clock format (only with 8 or more modules) |
 | Actualizar datos | Downloads weather and news now |
