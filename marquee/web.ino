@@ -10,6 +10,7 @@
 
 #include "HtmlWriter.h"
 #include "WebStyle.h"
+#include "NewsSources.h"
 
 #define REPO_URL "https://github.com/arielfr/marquee-scroller"
 
@@ -71,7 +72,11 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   html.begin();
   html.p(PSTR("<!DOCTYPE html><html lang=es><head><meta charset=utf-8>"
               "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
-              "<link rel=icon href=\"data:,\"><link rel=stylesheet href=\"/s.css?v=" VERSION "\">"));
+              "<link rel=icon href=\"data:,\"><link rel=stylesheet href=\"/s.css?v="));
+  html.s(webCssVersion());
+  html.p(PSTR("\">"
+              // light/dark choice saved in this browser (before drawing, so the page does not flash)
+              "<script>try{var t=localStorage.t;if(t)document.documentElement.dataset.t=t}catch(e){}</script>"));
   if (refreshSeconds > 0) {
     html.p(PSTR("<meta http-equiv=refresh content=\""));
     html.n(refreshSeconds);
@@ -79,7 +84,11 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   }
   html.p(PSTR("<title>"));
   html.p((PGM_P)title);
-  html.p(PSTR(" · Marquee</title></head><body><header><div class=w><b>Marquee</b><nav>"));
+  html.p(PSTR(" · Marquee</title></head><body><header><div class=w><b>Marquee</b>"
+              // ☀️/🌙 button: switches between light and dark and remembers it in this browser
+              "<button class=tg type=button aria-label=\"Cambiar tema claro u oscuro\" onclick=\"var d=document.documentElement,"
+              "c=d.dataset.t||(matchMedia('(prefers-color-scheme:dark)').matches?'d':'l'),n=c=='d'?'l':'d';"
+              "d.dataset.t=n;try{localStorage.t=n}catch(e){}\"></button><nav>"));
   navLink(PSTR("/"), PSTR("Inicio"), current == PAGE_HOME);
   navLink(PSTR("/configure"), PSTR("Ajustes"), current == PAGE_SETTINGS);
   navLink(PSTR("/configurenews"), PSTR("Noticias"), current == PAGE_NEWS);
@@ -459,12 +468,68 @@ void handleNewsConfigure() {
   html.p(PSTR("<form method=post action=\"/savenews\"><section class=c><h2>Noticias</h2>"));
   checkboxRow(PSTR("displaynews"), PSTR("Mostrar titulares"), NEWS_ENABLED);
   textField(PSTR("newsApiKey"), PSTR("API key de NewsAPI"), NEWS_API_KEY, 60, PSTR("autocomplete=off spellcheck=false"));
-  textField(PSTR("newssource"), PSTR("Fuente"), NEWS_SOURCE, 40, PSTR("autocomplete=off spellcheck=false"));
-  html.p(PSTR("<p class=m>Identificador de la fuente, por ejemplo <code>la-nacion</code> o <code>bbc-news</code>. "
-              "<a href=\"https://newsapi.org/sources\" target=_blank rel=noopener>Ver fuentes</a> · "
-              "<a href=\"https://newsapi.org/\" target=_blank rel=noopener>obtener API key</a></p></section>"));
+  html.p(PSTR("<label><span>Fuente</span><select name=newssource>"));
+  writeNewsSourceOptions(NEWS_SOURCE);
+  html.p(PSTR("</select></label><p class=m><a href=\"https://newsapi.org/\" target=_blank rel=noopener>Obtener API key</a></p></section>"));
   saveButton();
   pageEnd();
+}
+
+// Reads the next "Country|id|Name" record of NEWS_SOURCES (flash) starting at pos.
+bool nextNewsSource(size_t& pos, char* country, char* id, char* name) {
+  char* fields[3] = {country, id, name};
+  const size_t sizes[3] = {24, 32, 40};
+  if (pgm_read_byte(NEWS_SOURCES + pos) == 0) {
+    return false;
+  }
+  for (int f = 0; f < 3; f++) {
+    size_t n = 0;
+    char c;
+    while ((c = pgm_read_byte(NEWS_SOURCES + pos)) != 0 && c != '|' && c != '\n') {
+      if (n < sizes[f] - 1) {
+        fields[f][n++] = c;
+      }
+      pos++;
+    }
+    fields[f][n] = 0;
+    if (c != 0) {
+      pos++;
+    }
+  }
+  return true;
+}
+
+// <option>s of the news source <select>, grouped by country. A saved source that is not
+// in the list is kept as the first option, so saving the page never loses it.
+void writeNewsSourceOptions(const String& selected) {
+  char country[24], id[32], name[40], group[24] = "";
+  size_t pos = 0;
+  boolean known = false;
+  while (nextNewsSource(pos, country, id, name)) {
+    if (selected == id) {
+      known = true;
+      break;
+    }
+  }
+  if (!known && selected != "") {
+    option(selected, selected + " (personalizada)", true);
+  }
+  pos = 0;
+  while (nextNewsSource(pos, country, id, name)) {
+    if (strcmp(country, group) != 0) {
+      if (group[0] != 0) {
+        html.p(PSTR("</optgroup>"));
+      }
+      html.p(PSTR("<optgroup label=\""));
+      html.e(country);
+      html.p(PSTR("\">"));
+      strcpy(group, country);
+    }
+    option(id, name, selected == id);
+  }
+  if (group[0] != 0) {
+    html.p(PSTR("</optgroup>"));
+  }
 }
 
 void handleSaveNews() {
