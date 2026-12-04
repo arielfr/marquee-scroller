@@ -17,7 +17,6 @@ extern uint8_t uiLang;
 #define I18N_TEXTS(X) \
   X(T_HTML_LANG, "es", "en") \
   X(T_OWM_LANG, "es", "en") \
-  X(T_LANG_NAME, "Español", "English") \
   X(T_LANGUAGE, "Idioma", "Language") \
   X(T_NAV_HOME, "Inicio", "Home") \
   X(T_NAV_SETTINGS, "Ajustes", "Settings") \
@@ -124,7 +123,6 @@ extern uint8_t uiLang;
   X(T_NEWS_PERIOD, "Titulares de las últimas", "Headlines from the last") \
   X(T_HOUR, "hora", "hour") \
   X(T_HOURS, "horas", "hours") \
-  X(T_NEWS_COUNT, "Cantidad de titulares", "Number of headlines") \
   X(T_NEWS_MODE, "En cada pasada del texto", "On each text scroll") \
   X(T_NEWS_ONE, "Uno por vez", "One at a time") \
   X(T_NEWS_ALL, "Todos juntos", "All of them") \

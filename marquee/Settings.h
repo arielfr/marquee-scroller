@@ -22,10 +22,7 @@ SOFTWARE.
 */
 
 /******************************************************************************
- * This is designed for the Wemos D1 ESP8266
- * Wemos D1 Mini:  https://amzn.to/2qLyKJd
- * MAX7219 Dot Matrix Module 4-in-1 Display For Arduino
- * Matrix Display:  https://amzn.to/2HtnQlD
+ * Wemos D1 Mini (ESP8266) + MAX7219 4-in-1 dot matrix: parts and wiring in README.md
  ******************************************************************************/
 /******************************************************************************
  * NOTE: The settings here are the default settings for the first loading.  
@@ -78,7 +75,6 @@ boolean flashOnSeconds = true; // when true the : character in the time will fla
 boolean NEWS_ENABLED = true;
 String NEWS_SOURCE = DEFAULT_NEWS_SOURCE;  // newspaper id from NewsSources.h
 int NEWS_HOURS = 3;             // headlines from the last 1, 3, 6, 12 or 24 hours
-int NEWS_COUNT = 5;             // how many headlines to keep (1-10)
 boolean NEWS_ALL = false;       // false = one headline per scroll, true = all of them in each scroll
 boolean NEWS_PREFIX = true;     // show the newspaper name before the headline
 boolean NEWS_WIDEN = true;      // nothing in the period: show the latest headlines anyway

@@ -28,7 +28,7 @@
 #include "Settings.h"
 #include "I18n.h"
 
-#define VERSION "2.17"
+#define VERSION "3.0"
 
 #define HOSTNAME "CLOCK-"   // WiFi setup hotspot: CLOCK-<chip id>
 #define MDNS_NAME "clock"  // http://clock.local, OTA and DHCP hostname
@@ -37,18 +37,9 @@
 #define CONFIG "/conf.txt"
 #define BUZZER_PIN  D2
 
-/* Useful Constants */
-#define SECS_PER_MIN  (60UL)
-#define SECS_PER_HOUR (3600UL)
-#define SECS_PER_DAY  (SECS_PER_HOUR * 24L)
+// (SECS_PER_MIN, numberOfSeconds()... come from TimeLib)
 
-/* Useful Macros for getting elapsed time */
-#define numberOfSeconds(_time_) (_time_ % SECS_PER_MIN)
-#define numberOfMinutes(_time_) ((_time_ / SECS_PER_MIN) % SECS_PER_MIN)
-#define numberOfHours(_time_) (( _time_% SECS_PER_DAY) / SECS_PER_HOUR)
-#define elapsedDays(_time_) ( _time_ / SECS_PER_DAY)
-
-//declairing prototypes
+// prototypes
 void configModeCallback (WiFiManager *myWiFiManager);
 int8_t getWifiQuality();
 
@@ -92,7 +83,7 @@ ForecastClient forecastClient;
 
 // Weather Client
 String weatherLanguage = "es";
-OpenWeatherMapClient weatherClient(APIKEY, LATITUDE, LONGITUDE, 1, IS_METRIC, weatherLanguage);
+OpenWeatherMapClient weatherClient(APIKEY, LATITUDE, LONGITUDE, IS_METRIC, weatherLanguage);
 
 // (some) Default Weather Settings
 boolean SHOW_DATE = false;
@@ -151,13 +142,13 @@ void setup() {
   // Initialize digital pin for LED
   pinMode(externalLight, OUTPUT);
 
-  //New Line to clear from start garbage
+  // new line after the boot garbage of the serial port
   Serial.println();
 
   readCityIds();
 
   Serial.println(String(F("Numero de LEDS a mostrar: ")) + String(numberOfHorizontalDisplays));
-  // initialize dispaly
+  // initialize display
   matrix.setIntensity(0); // Use a value between 0 and 15 for brightness
 
   int maxPos = numberOfHorizontalDisplays * numberOfVerticalDisplays;
@@ -172,20 +163,13 @@ void setup() {
   matrix.cp437(true);  // font glyph numbering used by forDisplay() (e.g. the degree sign)
   bootLedTest();  // LED test with the start-up melody, ends on "hola" (boot.ino)
 
-  //WiFiManager
-  //Local intialization. Once its business is done, there is no need to keep it around
+  // WiFiManager: only needed here (setup hotspot when there is no known network)
   WiFiManager wifiManager;
-
-  // Uncomment for testing wifi manager
-  //wifiManager.resetSettings();
   wifiManager.setAPCallback(configModeCallback);
   // Without a timeout a power cut leaves the clock stuck in the setup hotspot
   // (the router boots slower than the clock). autoConnect() returns false and we restart.
   wifiManager.setConfigPortalTimeout(WIFI_PORTAL_TIMEOUT_S);
   WiFi.hostname(MDNS_NAME);
-
-  //Custom Station (client) Static IP Configuration - Set custom IP for your Network (IP, Gateway, Subnet mask)
-  //wifiManager.setSTAStaticIPConfig(IPAddress(192,168,0,99), IPAddress(192,168,0,1), IPAddress(255,255,255,0));
 
   String hostname(HOSTNAME);
   hostname += String(ESP.getChipId(), HEX);
@@ -258,7 +242,7 @@ void setup() {
 }
 
 //************************************************************
-// Main Looop
+// Main loop
 //************************************************************
 void loop() {
   if (WEBSERVER_ENABLED) {
@@ -866,7 +850,6 @@ void writeCityIds() {
     f.println("scrollSpeed=" + String(displayScrollSpeed));
     f.println("isNews=" + String(NEWS_ENABLED));
     f.println("newsHours=" + String(NEWS_HOURS));
-    f.println("newsCount=" + String(NEWS_COUNT));
     f.println("newsAll=" + String(NEWS_ALL));
     f.println("newsPrefix=" + String(NEWS_PREFIX));
     f.println("newsWiden=" + String(NEWS_WIDEN));
@@ -966,9 +949,7 @@ void readCityIds() {
     if (line.startsWith(F("newsHours="))) {
       NEWS_HOURS = line.substring(10).toInt();
     }
-    if (line.startsWith(F("newsCount="))) {
-      NEWS_COUNT = line.substring(10).toInt();
-    }
+    // (newsCount= of older versions is ignored: always NEWS_MAX_ITEMS headlines)
     if (line.startsWith(F("newsAll="))) {
       NEWS_ALL = line.substring(8).toInt();
     }
@@ -1253,7 +1234,6 @@ void sanitizeSettings() {
   if (NEWS_HOURS != 1 && NEWS_HOURS != 3 && NEWS_HOURS != 6 && NEWS_HOURS != 12 && NEWS_HOURS != 24) {
     NEWS_HOURS = 3;
   }
-  NEWS_COUNT = constrain(NEWS_COUNT, 1, NEWS_MAX_ITEMS);
   ALERT_WIND_KMH = constrain(ALERT_WIND_KMH, 30, 120);
   if (OctoPrintPort < 1 || OctoPrintPort > 65535) {
     OctoPrintPort = 80;

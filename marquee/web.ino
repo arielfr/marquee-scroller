@@ -621,12 +621,6 @@ void handleNewsConfigure() {
     option(String(h), String(h) + " " + TF(h == 1 ? T_HOUR : T_HOURS), NEWS_HOURS == h);
   }
   html.p(PSTR("</select></label><label><span>"));
-  html.p(T(T_NEWS_COUNT));
-  html.p(PSTR("</span><input type=number name=newscount min=1 max="));
-  html.n(NEWS_MAX_ITEMS);
-  html.p(PSTR(" value="));
-  html.n(NEWS_COUNT);
-  html.p(PSTR("></label><label><span>"));
   html.p(T(T_NEWS_MODE));
   html.p(PSTR("</span><select name=newsall>"));
   option("0", TF(T_NEWS_ONE), !NEWS_ALL);
@@ -745,7 +739,6 @@ void applyNewsSettings() {
   nc.sorted = src.flags[0] == 's';
   newsLabel = src.name;
   nc.windowHours = NEWS_HOURS;
-  nc.maxItems = NEWS_COUNT;
   nc.widenIfEmpty = NEWS_WIDEN;
   nc.exclude = NEWS_EXCLUDE;
   newsClient.configure(nc);
@@ -771,7 +764,6 @@ void handleSaveNews() {
     NEWS_SOURCE = source;  // never save an empty source
   }
   NEWS_HOURS = server.arg("newshours").toInt();
-  NEWS_COUNT = server.arg("newscount").toInt();
   NEWS_ALL = server.arg("newsall") == "1";
   NEWS_PREFIX = server.hasArg("newsprefix");
   NEWS_WIDEN = server.hasArg("newswiden");
@@ -1417,14 +1409,6 @@ void handleApiStatus() {
 //************************************************************
 // Helpers
 //************************************************************
-
-// Only http(s) links are used as href; anything else (e.g. "javascript:") becomes "#".
-String safeUrl(const String& url) {
-  if (url.startsWith("http://") || url.startsWith("https://")) {
-    return url;
-  }
-  return "#";
-}
 
 // Web form value without CR/LF, so a value can never add lines to conf.txt.
 String argText(const String& name) {

@@ -14,7 +14,7 @@ enum IconId : uint8_t {
   // alerts (the first five share their number with the alert types of alerts.ino)
   ICON_RAIN, ICON_SUN, ICON_STORM, ICON_WIND, ICON_SNOW, ICON_WARMER, ICON_COLDER,
   // current weather
-  ICON_MOON, ICON_CLOUD, ICON_PARTLY, ICON_FOG, ICON_DROP,
+  ICON_MOON, ICON_CLOUD, ICON_PARTLY, ICON_FOG,
   // everything else
   ICON_WIFI, ICON_HOME, ICON_NEWS, ICON_HEART, ICON_PRINTER, ICON_WARNING, ICON_NO_WIFI,
   ICON_SLEEP, ICON_PHONE, ICON_CHECK,

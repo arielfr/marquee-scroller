@@ -96,15 +96,6 @@ static const uint16_t PARTLY_CLOUD[8] PROGMEM = {
   0b11111111100,
   0b01111111000,
   0b00000000000};
-static const uint16_t DROP[8] PROGMEM = {
-  0b00000100000,
-  0b00000100000,
-  0b00001110000,
-  0b00011111000,
-  0b00011111000,
-  0b00001110000,
-  0b00000000000,
-  0b00000000000};
 static const uint16_t ARC3[8] PROGMEM = {
   0b00111111100,
   0b01000000010,
@@ -408,9 +399,6 @@ void drawIcon(uint8_t icon, int x, int y, long step) {
           }
         }
       }
-      break;
-    case ICON_DROP:  // falling
-      drawRows(DROP, x, y + (step / 2) % 3);
       break;
     case ICON_WIFI:
     case ICON_PHONE:

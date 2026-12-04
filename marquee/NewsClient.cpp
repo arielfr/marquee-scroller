@@ -311,14 +311,21 @@ static void tidy(char* s) {
 }
 
 // Cuts the text to less than max bytes without splitting a UTF-8 character.
+// A longer headline is cut at the last space and ends in "...", so no word is left halfway.
 static void fitUtf8(char* s, size_t max) {
   size_t len = strlen(s);
   if (len < max) {
     return;
   }
-  len = max - 1;
+  len = max - 4;  // room for "..." and the end of the string
   while (len > 0 && (s[len] & 0xC0) == 0x80) len--;  // continuation byte: back to the start
-  s[len] = 0;
+  size_t space = len;
+  while (space > 0 && s[space] != ' ') space--;
+  if (space > len / 2) {
+    len = space;  // (a very long word: cut it anyway)
+  }
+  while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == ',' || s[len - 1] == ':')) len--;
+  strcpy(s + len, "...");
 }
 
 void NewsClient::handleTag() {
