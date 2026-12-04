@@ -58,7 +58,6 @@ SOFTWARE.
 String TIME_ZONE = DEFAULT_TIME_ZONE; // Time zone id from TimeFormat.cpp (time comes from NTP) -- managed in the Web Interface
 String APIKEY = ""; // Your API Key from http://openweathermap.org/
 // Default City Location (use http://openweathermap.org/find to find city ID)
-int CityIDs[] = { 3435910 }; //Only USE ONE for weather marquee
 String LATITUDE = "-34.8335";
 String LONGITUDE = "-56.1674";
 String marqueeMessage = "";

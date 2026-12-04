@@ -33,7 +33,7 @@ void OctoPrintClient::updateOctoPrintClient(String ApiKey, String server, int po
   myPort = port;
   encodedAuth = "";
   if (user != "") {
-    String userpass = user + ":" + pass;
+    String userpass = user + F(":") + pass;
     base64 b64;
     encodedAuth = b64.encode(userpass, true);
   }
@@ -62,12 +62,11 @@ void OctoPrintClient::getPrinterJobResults() {
   printClient.setTimeout(HTTP_TIMEOUT_MS);
   String apiGetData = "GET /api/job HTTP/1.1";
 
-  Serial.println("Getting Octoprint Data");
+  Serial.println(F("Getting Octoprint Data"));
   Serial.println(apiGetData);
-  result = "";
   if (printClient.connect(myServer, myPort)) {  //starts client connection, checks for connection
     printClient.println(apiGetData);
-    printClient.println("Host: " + String(myServer) + ":" + String(myPort));
+    printClient.println("Host: " + String(myServer) + F(":") + String(myPort));
     printClient.println("X-Api-Key: " + myApiKey);
     if (encodedAuth != "") {
       printClient.print("Authorization: ");
@@ -76,17 +75,17 @@ void OctoPrintClient::getPrinterJobResults() {
     printClient.println("User-Agent: ArduinoWiFi/1.1");
     printClient.println("Connection: close");
     if (printClient.println() == 0) {
-      Serial.println("OctoPrint Connection failed.");
+      Serial.println(F("OctoPrint Connection failed."));
       resetPrintData();
       printerData.error = "Octoprint Connection Failed";
       return;
     }
   } 
   else {
-    Serial.println("Connection for OctoPrint data failed: " + String(myServer) + ":" + String(myPort)); //error message if no client connect
+    Serial.println(String(F("Connection for OctoPrint data failed: ")) + String(myServer) + F(":") + String(myPort)); //error message if no client connect
     Serial.println();
     resetPrintData();
-      printerData.error = "Connection for OctoPrint data failed: " + String(myServer) + ":" + String(myPort);
+      printerData.error = "Connection for OctoPrint data failed: " + String(myServer) + F(":") + String(myPort);
     return;
   }
 
@@ -114,29 +113,22 @@ void OctoPrintClient::getPrinterJobResults() {
   JsonDocument root;
   DeserializationError parseError = deserializeJson(root, printClient);
   if (parseError) {
-    Serial.println("OctoPrint Data Parsing failed: " + String(parseError.c_str()));
+    Serial.println(String(F("OctoPrint Data Parsing failed: ")) + String(parseError.c_str()));
     resetPrintData();
     printerData.error = "OctoPrint Data Parsing failed";
     return;
   }
   
-  printerData.averagePrintTime = jsonText(root["job"]["averagePrintTime"]);
-  printerData.estimatedPrintTime = jsonText(root["job"]["estimatedPrintTime"]);
   printerData.fileName = jsonText(root["job"]["file"]["name"]);
-  printerData.fileSize = jsonText(root["job"]["file"]["size"]);
-  printerData.lastPrintTime = jsonText(root["job"]["lastPrintTime"]);
   printerData.progressCompletion = jsonText(root["progress"]["completion"]);
-  printerData.progressFilepos = jsonText(root["progress"]["filepos"]);
-  printerData.progressPrintTime = jsonText(root["progress"]["printTime"]);
-  printerData.progressPrintTimeLeft = jsonText(root["progress"]["printTimeLeft"]);
   printerData.state = jsonText(root["state"]);
 
   if (isPrinting()) {
-    Serial.println("Status: " + printerData.state + " " + printerData.fileName + "(" + printerData.progressCompletion + "%)");
+    Serial.println(String(F("Status: ")) + printerData.state + F(" ") + printerData.fileName + F("(") + printerData.progressCompletion + F("%)"));
   } else if (isOperational()) {
-    Serial.println("Status: " + printerData.state);
+    Serial.println(String(F("Status: ")) + printerData.state);
   } else {
-    Serial.println("Printer Not Opperational");
+    Serial.println(F("Printer Not Opperational"));
   }
   
   printClient.stop(); //stop client
@@ -144,53 +136,18 @@ void OctoPrintClient::getPrinterJobResults() {
 
 // Reset all PrinterData
 void OctoPrintClient::resetPrintData() {
-  printerData.averagePrintTime = "";
-  printerData.estimatedPrintTime = "";
   printerData.fileName = "";
-  printerData.fileSize = "";
-  printerData.lastPrintTime = "";
   printerData.progressCompletion = "";
-  printerData.progressFilepos = "";
-  printerData.progressPrintTime = "";
-  printerData.progressPrintTimeLeft = "";
   printerData.state = "";
   printerData.error = "";
-}
-
-String OctoPrintClient::getAveragePrintTime(){
-  return printerData.averagePrintTime;
-}
-
-String OctoPrintClient::getEstimatedPrintTime() {
-  return printerData.estimatedPrintTime;
 }
 
 String OctoPrintClient::getFileName() {
   return printerData.fileName;
 }
 
-String OctoPrintClient::getFileSize() {
-  return printerData.fileSize;
-}
-
-String OctoPrintClient::getLastPrintTime(){
-  return printerData.lastPrintTime;
-}
-
 String OctoPrintClient::getProgressCompletion() {
   return String(printerData.progressCompletion.toInt());
-}
-
-String OctoPrintClient::getProgressFilepos() {
-  return printerData.progressFilepos;  
-}
-
-String OctoPrintClient::getProgressPrintTime() {
-  return printerData.progressPrintTime;
-}
-
-String OctoPrintClient::getProgressPrintTimeLeft() {
-  return printerData.progressPrintTimeLeft;
 }
 
 String OctoPrintClient::getState() {

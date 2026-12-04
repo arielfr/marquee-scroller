@@ -60,7 +60,7 @@ private:
     String timeZone;
   } weather;
 
-  weather weathers[5];
+  weather weathers[1];  // only one location is used
 
   String roundValue(String value);
   

@@ -51,9 +51,6 @@ void configModeCallback (WiFiManager *myWiFiManager);
 int8_t getWifiQuality();
 
 // LED Settings
-const int offset = 1;
-int refresh = 0;
-String message = "Hola";
 int spacer = 1;  // dots between letters
 int width = 5 + spacer; // The font width is 5 pixels + spacer
 Max72xxPanel matrix = Max72xxPanel(pinCS, numberOfHorizontalDisplays, numberOfVerticalDisplays);
@@ -66,6 +63,17 @@ long lastEpoch = 0;
 long displayOffEpoch = 0;
 int scheduledDisplayState = -1;  // night mode: 1 = on, 0 = off, -1 = not evaluated yet (apply right away)
 boolean displayOn = true;
+
+// Scrolling text (non-blocking): loop() draws one column at a time, so the web server,
+// OTA and night mode keep running while the text goes by.
+String scrollText = "";
+int scrollFrame = 0;
+int scrollFrames = 0;
+unsigned long lastScrollStep = 0;
+boolean scrolling = false;
+
+// What the clock currently shows: it is redrawn only when this changes.
+String lastClockDrawn = "";
 
 // News Client
 NewsApiClient newsClient(NEWS_API_KEY, NEWS_SOURCE);
@@ -81,7 +89,6 @@ boolean SHOW_CITY = true;
 boolean SHOW_CONDITION = true;
 boolean SHOW_HUMIDITY = true;
 boolean SHOW_WIND = true;
-boolean SHOW_WINDDIR = true;
 boolean SHOW_PRESSURE = false;
 boolean SHOW_HIGHLOW = true;
 
@@ -164,9 +171,6 @@ static const char OCTO_FORM[] PROGMEM = "<form class='w3-container' action='/sav
 
 
 
-const int TIMEOUT = 500; // 500 = 1/2 second
-int timeoutCount = 0;
-
 // Change the externalLight to the pin you wish to use if other than the Built-in LED
 int externalLight = LED_BUILTIN; // LED_BUILTIN is is the built in LED on the Wemos
 
@@ -183,7 +187,7 @@ void setup() {
 
   readCityIds();
 
-  Serial.println("Numero de LEDS a mostrar: " + String(numberOfHorizontalDisplays));
+  Serial.println(String(F("Numero de LEDS a mostrar: ")) + String(numberOfHorizontalDisplays));
   // initialize dispaly
   matrix.setIntensity(0); // Use a value between 0 and 15 for brightness
 
@@ -194,7 +198,7 @@ void setup() {
     matrix.setPosition(i, maxPos - i - 1, 0);
   }
 
-  Serial.println("Matriz creada");
+  Serial.println(F("Matriz creada"));
   matrix.fillScreen(LOW); // show black
   centerPrint("hola");
 
@@ -244,30 +248,28 @@ void setup() {
 
   // Time comes from NTP; the zone rules (incl. daylight saving) were applied by readCityIds()
   startNtpClock();
-  Serial.println("Hora NTP " + String(clockIsSet() ? "sincronizada" : "pendiente") + " (" + timeZoneLabel(TIME_ZONE) + ")");
+  Serial.println(String(F("Hora NTP ")) + String(clockIsSet() ? "sincronizada" : "pendiente") + F(" (") + timeZoneLabel(TIME_ZONE) + F(")"));
 
   // print the received signal strength:
-  Serial.print("Signal Strength (RSSI): ");
+  Serial.print(F("Signal Strength (RSSI): "));
   Serial.print(getWifiQuality());
-  Serial.println("%");
+  Serial.println(F("%"));
 
   if (ENABLE_OTA) {
     ArduinoOTA.onStart([]() {
-      Serial.println("Empezar");
     });
     ArduinoOTA.onEnd([]() {
-      Serial.println("\nTerminar");
     });
     ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
       Serial.printf("Progress: %u%%\r", (progress / (total / 100)));
     });
     ArduinoOTA.onError([](ota_error_t error) {
       Serial.printf("Error[%u]: ", error);
-      if (error == OTA_AUTH_ERROR) Serial.println("Fallo Autorizacion");
-      else if (error == OTA_BEGIN_ERROR) Serial.println("Fallo al empezar");
-      else if (error == OTA_CONNECT_ERROR) Serial.println("Fallo al conectar");
-      else if (error == OTA_RECEIVE_ERROR) Serial.println("Fallo al recibir");
-      else if (error == OTA_END_ERROR) Serial.println("Fallo al terminar");
+      if (error == OTA_AUTH_ERROR) Serial.println(F("Fallo Autorizacion"));
+      else if (error == OTA_BEGIN_ERROR) Serial.println(F("Fallo al empezar"));
+      else if (error == OTA_CONNECT_ERROR) Serial.println(F("Fallo al conectar"));
+      else if (error == OTA_RECEIVE_ERROR) Serial.println(F("Fallo al recibir"));
+      else if (error == OTA_END_ERROR) Serial.println(F("Fallo al terminar"));
     });
     ArduinoOTA.setHostname(MDNS_NAME);  // also starts mDNS as clock.local
     if (OTA_Password != "") {
@@ -298,13 +300,13 @@ void setup() {
       MDNS.begin(MDNS_NAME);  // ArduinoOTA starts mDNS when OTA is enabled
     }
     MDNS.addService("http", "tcp", WEBSERVER_PORT);
-    Serial.println("Servidor iniciado");
+    Serial.println(F("Servidor iniciado"));
     // Print the IP address
     String webAddress = "http://" + WiFi.localIP().toString() + ":" + String(WEBSERVER_PORT) + "/";
-    Serial.println("Use this URL : " + webAddress);
+    Serial.println(String(F("Use this URL : ")) + webAddress);
     scrollMessage(" v" + String(VERSION) + "  IP: " + WiFi.localIP().toString() + "  " + String(MDNS_NAME) + ".local  ");
   } else {
-    Serial.println("La interfaz Web esta desactivada");
+    Serial.println(F("La interfaz Web esta desactivada"));
     scrollMessage("La interfaz Web esta desactivada");
   }
 
@@ -315,6 +317,22 @@ void setup() {
 // Main Looop
 //************************************************************
 void loop() {
+  if (WEBSERVER_ENABLED) {
+    server.handleClient();
+  }
+  if (ENABLE_OTA) {
+    ArduinoOTA.handle();
+  } else {
+    MDNS.update();
+  }
+
+  if (scrolling) {
+    // The text uses the whole display: advance it and come back on the next pass.
+    scrollStep();
+    checkDisplay();
+    return;
+  }
+
   //Get some Weather Data to serve
   if ((getMinutesFromLastRefresh() >= minutesBetweenDataRefresh) || lastEpoch == 0) {
     getWeatherData();
@@ -324,15 +342,6 @@ void loop() {
   if (lastMinute != zeroPad(minute())) {
     lastMinute = zeroPad(minute());
 
-    if (weatherClient.getError() != "") {
-      scrollMessage(weatherClient.getError());
-      return;
-    }
-
-    if (displayOn) {
-      matrix.shutdown(false);
-    }
-    matrix.fillScreen(LOW); // show black
     if (OCTOPRINT_ENABLED) {
       if (displayOn && ((printerClient.isOperational() || printerClient.isPrinting()) || printerCount == 0)) {
         // This should only get called if the printer is actually running or if it has been 2 minutes since last check
@@ -344,66 +353,82 @@ void loop() {
       }
     }
 
-    displayRefreshCount --;
-    // Check to see if we need to Scroll some Data
-    if (displayRefreshCount <= 0) {
-      displayRefreshCount = minutesBetweenScrolling;
-      
-      String temperature = weatherClient.getTempRounded(0);
-      String description = weatherClient.getDescription(0);
-      
-      String msg;
-      
-      msg += " ";
-
-      if (SHOW_DATE) {
-        msg += dayName() + ", ";
-        msg += monthName() + " " + day() + "  ";
+    // Nothing to scroll while the display is off (night mode)
+    if (displayOn) {
+      if (weatherClient.getError() != "") {
+        startScroll(weatherClient.getError());
+        return;
       }
-      
-      if (SHOW_CITY) {
-        msg += weatherClient.getCity(0) + "  ";
+      displayRefreshCount--;
+      if (displayRefreshCount <= 0) {
+        displayRefreshCount = minutesBetweenScrolling;
+        startScroll(buildScrollMessage());
+        return;
       }
-      
-      msg += temperature + getTempSymbol() + "  ";
-
-      //show high/low temperature
-      if (SHOW_HIGHLOW) {
-        msg += "Max/Min:" + weatherClient.getHigh(0) + "/" + weatherClient.getLow(0) + "" + getTempSymbol() + "  ";
-      }
-      
-      if (SHOW_CONDITION) {
-        msg += description + "  ";
-      }
-      if (SHOW_HUMIDITY) {
-        msg += "Humedad:" + weatherClient.getHumidityRounded(0) + "%  ";
-      }
-      if (SHOW_WIND) {
-        msg += "Viento: " + weatherClient.getDirectionText(0) + " @ " + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + "  ";
-      }
-      //line to show barometric pressure
-      if (SHOW_PRESSURE) {
-        msg += "Presion:" + weatherClient.getPressure(0) + getPressureSymbol() + "  ";
-      }
-     
-      msg += marqueeMessage + " ";
-      
-      if (NEWS_ENABLED) {
-        msg += "  " + NEWS_SOURCE + ": " + newsClient.getTitle(newsIndex) + "  ";
-        newsIndex += 1;
-        if (newsIndex > 9) {
-          newsIndex = 0;
-        }
-      }
-      if (OCTOPRINT_ENABLED && printerClient.isPrinting()) {
-        msg += "  " + printerClient.getFileName() + " ";
-        msg += "(" + printerClient.getProgressCompletion() + "%)  ";
-      }
-
-      scrollMessage(msg);
     }
   }
 
+  drawClock();
+}
+
+// The text that scrolls every "Minutes Between Scrolling": weather, message, news, OctoPrint.
+String buildScrollMessage() {
+  String temperature = weatherClient.getTempRounded(0);
+  String description = weatherClient.getDescription(0);
+
+  String msg;
+  msg.reserve(256);
+  msg += F(" ");
+
+  if (SHOW_DATE) {
+    msg += dayName() + F(", ");
+    msg += monthName() + F(" ") + day() + F("  ");
+  }
+
+  if (SHOW_CITY) {
+    msg += weatherClient.getCity(0) + F("  ");
+  }
+
+  msg += temperature + getTempSymbol() + F("  ");
+
+  //show high/low temperature
+  if (SHOW_HIGHLOW) {
+    msg += String(F("Max/Min:")) + weatherClient.getHigh(0) + F("/") + weatherClient.getLow(0) + "" + getTempSymbol() + F("  ");
+  }
+
+  if (SHOW_CONDITION) {
+    msg += description + F("  ");
+  }
+  if (SHOW_HUMIDITY) {
+    msg += String(F("Humedad:")) + weatherClient.getHumidityRounded(0) + F("%  ");
+  }
+  if (SHOW_WIND) {
+    msg += String(F("Viento: ")) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
+  }
+  //line to show barometric pressure
+  if (SHOW_PRESSURE) {
+    msg += String(F("Presion:")) + weatherClient.getPressure(0) + getPressureSymbol() + F("  ");
+  }
+
+  msg += marqueeMessage + F(" ");
+
+  if (NEWS_ENABLED) {
+    msg += String(F("  ")) + NEWS_SOURCE + F(": ") + newsClient.getTitle(newsIndex) + F("  ");
+    newsIndex += 1;
+    if (newsIndex > 9) {
+      newsIndex = 0;
+    }
+  }
+  if (OCTOPRINT_ENABLED && printerClient.isPrinting()) {
+    msg += String(F("  ")) + printerClient.getFileName() + F(" ");
+    msg += String(F("(")) + printerClient.getProgressCompletion() + F("%)  ");
+  }
+  return msg;
+}
+
+// Draws the clock, but only when what it shows changed (time, blinking ":", PM dot,
+// OctoPrint progress bar). Before, it was redrawn on every pass of loop().
+void drawClock() {
   String currentTime = hourMinutes(false);
 
   if (numberOfHorizontalDisplays >= 8) {
@@ -418,23 +443,25 @@ void loop() {
     }
     if (Wide_Clock_Style == "2") {
       currentTime += secondsIndicator(false) + zeroPad(second());
-      matrix.fillScreen(LOW); // show black
-    }
-    if (Wide_Clock_Style == "3") {
-      // No change this is normal clock display
     }
   }
+
+  String shown = currentTime + "|" + String(IS_PM && isPM());
+  if (OCTOPRINT_ENABLED && OCTOPRINT_PROGRESS && printerClient.isPrinting()) {
+    shown += "|" + printerClient.getProgressCompletion();
+  }
+  if (shown == lastClockDrawn) {
+    return;
+  }
+  lastClockDrawn = shown;
   matrix.fillScreen(LOW);
   centerPrint(currentTime, true);
+}
 
-  if (WEBSERVER_ENABLED) {
-    server.handleClient();
-  }
-  if (ENABLE_OTA) {
-    ArduinoOTA.handle();
-  } else {
-    MDNS.update();
-  }
+// Forces the clock to be redrawn on the next pass (after a scroll or anything else
+// that drew on the display).
+void invalidateClock() {
+  lastClockDrawn = "";
 }
 
 String hourMinutes(boolean isRefresh) {
@@ -449,9 +476,9 @@ String hourMinutes(boolean isRefresh) {
 }
 
 String secondsIndicator(boolean isRefresh) {
-  String rtnValue = ":";
+  String rtnValue = F(":");
   if (isRefresh == false && (flashOnSeconds && (second() % 2) == 0)) {
-    rtnValue = " ";
+    rtnValue = F(" ");
   }
   return rtnValue;
 }
@@ -465,7 +492,7 @@ void handleSaveWideClock() {
   if (numberOfHorizontalDisplays >= 8) {
     Wide_Clock_Style = argText("wideclockformat");
     writeCityIds();
-    matrix.fillScreen(LOW); // show black
+    invalidateClock();
   }
   redirectHome();
 }
@@ -474,7 +501,7 @@ void handleSaveNews() {
   NEWS_ENABLED = server.hasArg("displaynews");
   NEWS_API_KEY = argText("newsApiKey");
   NEWS_SOURCE = argText("newssource");
-  matrix.fillScreen(LOW); // show black
+  invalidateClock();
   writeCityIds();
   newsClient.updateNews();
   redirectHome();
@@ -488,7 +515,7 @@ void handleSaveOctoprint() {
   OctoPrintPort = argText("octoPrintPort").toInt();
   OctoAuthUser = argText("octoUser");
   OctoAuthPass = argText("octoPass");
-  matrix.fillScreen(LOW); // show black
+  invalidateClock();
   writeCityIds();
   if (OCTOPRINT_ENABLED) {
     printerClient.getPrinterJobResults();
@@ -521,17 +548,20 @@ void handleLocations() {
   minutesBetweenScrolling = argText("refreshDisplay").toInt();
   displayScrollSpeed = argText("scrollspeed").toInt();
   weatherClient.setMetric(IS_METRIC);
-  matrix.fillScreen(LOW); // show black
+  invalidateClock();
   writeCityIds();
   getWeatherData(); // this will force a data pull for new weather
   redirectHome();
 }
 
 void handleSystemReset() {
-  Serial.println("Reiniciando configuracion del sistema");
+  Serial.println(F("Reiniciando configuracion del sistema"));
   if (LittleFS.remove(CONFIG)) {
     redirectHome();
+    delay(500);
     ESP.restart();
+  } else {
+    displayMessage("Could not reset the settings");
   }
 }
 
@@ -539,6 +569,7 @@ void handleForgetWifi() {
   //WiFiManager
   //Local intialization. Once its business is done, there is no need to keep it around
   redirectHome();
+  delay(500);
   WiFiManager wifiManager;
   wifiManager.resetSettings();
   ESP.restart();
@@ -558,7 +589,7 @@ void handleWideClockConfigure() {
   if (numberOfHorizontalDisplays >= 8) {
     // Wide display options
     String form = FPSTR(WIDECLOCK_FORM);
-    String clockOptions = "<option value='1'>HH:MM Temperature</option><option value='2'>HH:MM:SS</option><option value='3'>HH:MM</option>";
+    String clockOptions = F("<option value='1'>HH:MM Temperature</option><option value='2'>HH:MM:SS</option><option value='3'>HH:MM</option>");
     clockOptions.replace(Wide_Clock_Style + "'", Wide_Clock_Style + "' selected");
     form.replace("%WIDECLOCKOPTIONS%", clockOptions);
     server.sendContent(form);
@@ -732,11 +763,11 @@ void handleConfigure() {
   form.replace("%ENDTIME%", timeDisplayTurnsOff);
   form.replace("%INTENSITYOPTIONS%", String(displayIntensity));
   String dSpeed = String(displayScrollSpeed);
-  String scrollOptions = "<option value='35'>Slow</option><option value='25'>Normal</option><option value='15'>Fast</option><option value='10'>Very Fast</option>";
+  String scrollOptions = F("<option value='35'>Slow</option><option value='25'>Normal</option><option value='15'>Fast</option><option value='10'>Very Fast</option>");
   scrollOptions.replace(dSpeed + "'", dSpeed + "' selected" );
   form.replace("%SCROLLOPTIONS%", scrollOptions);
   String minutes = String(minutesBetweenDataRefresh);
-  String options = "<option>5</option><option>10</option><option>15</option><option>20</option><option>30</option><option>60</option>";
+  String options = F("<option>5</option><option>10</option><option>15</option><option>20</option><option>30</option><option>60</option>");
   options.replace(">" + minutes + "<", " selected>" + minutes + "<");
   form.replace("%OPTIONS%", options);
   form.replace("%REFRESH_DISPLAY%", String(minutesBetweenScrolling));
@@ -782,7 +813,7 @@ void getWeatherData() //client function to send/receive GET request data.
 
     weatherClient.updateWeather();
     if (weatherClient.getError() != "") {
-      scrollMessage(weatherClient.getError());
+      startScroll(weatherClient.getError());
     }
   }
 
@@ -794,12 +825,13 @@ void getWeatherData() //client function to send/receive GET request data.
     matrix.drawPixel(0, 1, HIGH);
     matrix.drawPixel(0, 0, HIGH);
     matrix.write();
-    Serial.println("Obteniendo noticias de " + NEWS_SOURCE);
+    Serial.println(String(F("Obteniendo noticias de ")) + NEWS_SOURCE);
     newsClient.updateNews();
   }
 
-  Serial.println("Version: " + String(VERSION));
+  Serial.println(String(F("Version: ")) + String(VERSION));
   Serial.println();
+  invalidateClock();  // the loading pixels were drawn over the clock
   digitalWrite(externalLight, HIGH);
 }
 
@@ -828,62 +860,62 @@ void redirectHome() {
   server.sendHeader("Expires", "-1");
   server.send(302, "text/plain", "");
   server.client().stop();
-  delay(1000);
 }
 
 void sendHeader() {
-  String html = "<!DOCTYPE HTML>";
-  html += "<html><head><title>Marquee Scroller</title><link rel='icon' href='data:;base64,='>";
-  html += "<meta http-equiv='Content-Type' content='text/html; charset=UTF-8' />";
-  html += "<meta name='viewport' content='width=device-width, initial-scale=1'>";
-  html += "<link rel='stylesheet' href='https://www.w3schools.com/w3css/4/w3.css'>";
-  html += "<link rel='stylesheet' href='https://www.w3schools.com/lib/w3-theme-blue-grey.css'>";
-  html += "<link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.8.1/css/all.min.css'>";
-  html += "</head><body>";
+  String html = F("<!DOCTYPE HTML>");
+  html += F("<html><head><title>Marquee Scroller</title><link rel='icon' href='data:;base64,='>");
+  html += F("<meta http-equiv='Content-Type' content='text/html; charset=UTF-8' />");
+  html += F("<meta name='viewport' content='width=device-width, initial-scale=1'>");
+  html += F("<link rel='stylesheet' href='https://www.w3schools.com/w3css/4/w3.css'>");
+  html += F("<link rel='stylesheet' href='https://www.w3schools.com/lib/w3-theme-blue-grey.css'>");
+  html += F("<link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.8.1/css/all.min.css'>");
+  html += F("</head><body>");
   server.sendContent(html);
-  html = "<nav class='w3-sidebar w3-bar-block w3-card' style='margin-top:88px' id='mySidebar'>";
-  html += "<div class='w3-container w3-theme-d2'>";
-  html += "<span onclick='closeSidebar()' class='w3-button w3-display-topright w3-large'><i class='fas fa-times'></i></span>";
-  html += "<div class='w3-left'><img src='http://openweathermap.org/img/w/" + htmlEscape(weatherClient.getIcon(0)) + ".png' alt='" + htmlEscape(weatherClient.getDescription(0)) + "'></div>";
-  html += "<div class='w3-padding'>Menu</div></div>";
+  html = F("<nav class='w3-sidebar w3-bar-block w3-card' style='margin-top:88px' id='mySidebar'>");
+  html += F("<div class='w3-container w3-theme-d2'>");
+  html += F("<span onclick='closeSidebar()' class='w3-button w3-display-topright w3-large'><i class='fas fa-times'></i></span>");
+  html += String(F("<div class='w3-left'><img src='http://openweathermap.org/img/w/")) + htmlEscape(weatherClient.getIcon(0)) + F(".png' alt='") + htmlEscape(weatherClient.getDescription(0)) + F("'></div>");
+  html += F("<div class='w3-padding'>Menu</div></div>");
   server.sendContent(html);
 
   server.sendContent(FPSTR(WEB_ACTIONS1));
-  Serial.println("Displays: " + String(numberOfHorizontalDisplays));
+  Serial.println(String(F("Displays: ")) + String(numberOfHorizontalDisplays));
   if (numberOfHorizontalDisplays >= 8) {
-    server.sendContent("<a class='w3-bar-item w3-button' href='/configurewideclock'><i class='far fa-clock'></i> Wide Clock</a>");
+    server.sendContent(PSTR("<a class='w3-bar-item w3-button' href='/configurewideclock'><i class='far fa-clock'></i> Wide Clock</a>"));
   }
   server.sendContent(FPSTR(WEB_ACTIONS2));
   if (displayOn) {
-    server.sendContent("<i class='fas fa-eye-slash'></i> Turn Display OFF");
+    server.sendContent(PSTR("<i class='fas fa-eye-slash'></i> Turn Display OFF"));
   } else {
-    server.sendContent("<i class='fas fa-eye'></i> Turn Display ON");
+    server.sendContent(PSTR("<i class='fas fa-eye'></i> Turn Display ON"));
   }
   server.sendContent(FPSTR(WEB_ACTION3));
 
-  html = "</nav>";
-  html += "<header class='w3-top w3-bar w3-theme'><button class='w3-bar-item w3-button w3-xxxlarge w3-hover-theme' onclick='openSidebar()'><i class='fas fa-bars'></i></button><h2 class='w3-bar-item'>Weather Marquee</h2></header>";
-  html += "<script>";
-  html += "function openSidebar(){document.getElementById('mySidebar').style.display='block'}function closeSidebar(){document.getElementById('mySidebar').style.display='none'}closeSidebar();";
-  html += "</script>";
-  html += "<br><div class='w3-container w3-large' style='margin-top:88px'>";
+  html = F("</nav>");
+  html += F("<header class='w3-top w3-bar w3-theme'><button class='w3-bar-item w3-button w3-xxxlarge w3-hover-theme' onclick='openSidebar()'><i class='fas fa-bars'></i></button><h2 class='w3-bar-item'>Weather Marquee</h2></header>");
+  html += F("<script>");
+  html += F("function openSidebar(){document.getElementById('mySidebar').style.display='block'}function closeSidebar(){document.getElementById('mySidebar').style.display='none'}closeSidebar();");
+  html += F("</script>");
+  html += F("<br><div class='w3-container w3-large' style='margin-top:88px'>");
   server.sendContent(html);
 }
 
 void sendFooter() {
   int8_t rssi = getWifiQuality();
-  Serial.print("Signal Strength (RSSI): ");
+  Serial.print(F("Signal Strength (RSSI): "));
   Serial.print(rssi);
-  Serial.println("%");
-  String html = "<br><br><br>";
-  html += "</div>";
-  html += "<footer class='w3-container w3-bottom w3-theme w3-margin-top'>";
-  html += "<i class='far fa-paper-plane'></i> Version: " + String(VERSION) + "<br>";
-  html += "<i class='far fa-clock'></i> Next Update: " + getTimeTillUpdate() + "<br>";
-  html += "<i class='fas fa-rss'></i> Signal Strength: ";
-  html += String(rssi) + "%";
-  html += "</footer>";
-  html += "</body></html>";
+  Serial.println(F("%"));
+  String html = F("<br><br><br>");
+  html += F("</div>");
+  html += F("<footer class='w3-container w3-bottom w3-theme w3-margin-top'>");
+  html += String(F("<i class='far fa-paper-plane'></i> Version: ")) + String(VERSION) + F("<br>");
+  html += String(F("<i class='far fa-clock'></i> Next Update: ")) + getTimeTillUpdate() + F("<br>");
+  html += F("<i class='fas fa-rss'></i> Signal Strength: ");
+  html += String(rssi) + F("%");
+  html += String(F("<br><i class='fas fa-memory'></i> Free memory: ")) + String(ESP.getFreeHeap() / 1024.0, 1) + F(" KB (largest block ") + String(ESP.getMaxFreeBlockSize() / 1024.0, 1) + F(" KB)");
+  html += F("</footer>");
+  html += F("</body></html>");
   server.sendContent(html);
 }
 
@@ -914,25 +946,25 @@ void displayWeatherData() {
 
 
   if (weatherClient.getCity(0) == "") {
-    html += "<p>Please <a href='/configure'>Configure Weather</a> API</p>";
+    html += F("<p>Please <a href='/configure'>Configure Weather</a> API</p>");
     if (weatherClient.getError() != "") {
-      html += "<p>Weather Error: <strong>" + htmlEscape(weatherClient.getError()) + "</strong></p>";
+      html += String(F("<p>Weather Error: <strong>")) + htmlEscape(weatherClient.getError()) + F("</strong></p>");
     }
   } else {
-    html += "<div class='w3-cell-row' style='width:100%'><h2>" + htmlEscape(weatherClient.getCity(0)) + ", " + htmlEscape(weatherClient.getCountry(0)) + "</h2></div><div class='w3-cell-row'>";
-    html += "<div class='w3-cell w3-left w3-medium' style='width:120px'>";
-    html += "<img src='http://openweathermap.org/img/w/" + htmlEscape(weatherClient.getIcon(0)) + ".png' alt='" + htmlEscape(weatherClient.getDescription(0)) + "'><br>";
-    html += weatherClient.getHumidity(0) + "% Humidity<br>";
-    html += weatherClient.getDirectionText(0) + " / " + weatherClient.getWind(0) + " <span class='w3-tiny'>" + getSpeedSymbol() + "</span> Wind<br>";
-    html += weatherClient.getPressure(0) + " Pressure<br>";
-    html += "</div>";
-    html += "<div class='w3-cell w3-container' style='width:100%'><p>";
-    html += htmlEscape(weatherClient.getCondition(0)) + " (" + htmlEscape(weatherClient.getDescription(0)) + ")<br>";
-    html += temperature + " " + getTempSymbol() + "<br>";
-    html += weatherClient.getHigh(0) + "/" + weatherClient.getLow(0) + " " + getTempSymbol() + "<br>";
-    html += time + "<br>";
-    html += "<a href='https://www.google.com/maps/@" + weatherClient.getLat(0) + "," + weatherClient.getLon(0) + ",10000m/data=!3m1!1e3' target='_BLANK'><i class='fas fa-map-marker' style='color:red'></i> Map It!</a><br>";
-    html += "</p></div></div><hr>";
+    html += String(F("<div class='w3-cell-row' style='width:100%'><h2>")) + htmlEscape(weatherClient.getCity(0)) + F(", ") + htmlEscape(weatherClient.getCountry(0)) + F("</h2></div><div class='w3-cell-row'>");
+    html += F("<div class='w3-cell w3-left w3-medium' style='width:120px'>");
+    html += String(F("<img src='http://openweathermap.org/img/w/")) + htmlEscape(weatherClient.getIcon(0)) + F(".png' alt='") + htmlEscape(weatherClient.getDescription(0)) + F("'><br>");
+    html += weatherClient.getHumidity(0) + F("% Humidity<br>");
+    html += weatherClient.getDirectionText(0) + F(" / ") + weatherClient.getWind(0) + F(" <span class='w3-tiny'>") + getSpeedSymbol() + F("</span> Wind<br>");
+    html += weatherClient.getPressure(0) + F(" Pressure<br>");
+    html += F("</div>");
+    html += F("<div class='w3-cell w3-container' style='width:100%'><p>");
+    html += htmlEscape(weatherClient.getCondition(0)) + F(" (") + htmlEscape(weatherClient.getDescription(0)) + F(")<br>");
+    html += temperature + F(" ") + getTempSymbol() + F("<br>");
+    html += weatherClient.getHigh(0) + F("/") + weatherClient.getLow(0) + F(" ") + getTempSymbol() + F("<br>");
+    html += time + F("<br>");
+    html += String(F("<a href='https://www.google.com/maps/@")) + weatherClient.getLat(0) + F(",") + weatherClient.getLon(0) + F(",10000m/data=!3m1!1e3' target='_BLANK'><i class='fas fa-map-marker' style='color:red'></i> Map It!</a><br>");
+    html += F("</p></div></div><hr>");
   }
 
 
@@ -941,31 +973,31 @@ void displayWeatherData() {
 
 
   if (OCTOPRINT_ENABLED) {
-    html = "<div class='w3-cell-row'>OctoPrint Status: ";
+    html = F("<div class='w3-cell-row'>OctoPrint Status: ");
     if (printerClient.isPrinting()) {
-      html += htmlEscape(printerClient.getState()) + " " + htmlEscape(printerClient.getFileName()) + " (" + printerClient.getProgressCompletion() + "%)";
+      html += htmlEscape(printerClient.getState()) + F(" ") + htmlEscape(printerClient.getFileName()) + F(" (") + printerClient.getProgressCompletion() + F("%)");
     } else if (printerClient.isOperational()) {
       html += htmlEscape(printerClient.getState());
     } else if (printerClient.getError() != "") {
       html += htmlEscape(printerClient.getError());
     } else {
-      html += "Not Connected";
+      html += F("Not Connected");
     }
-    html += "</div><br><hr>";
+    html += F("</div><br><hr>");
     server.sendContent(String(html));
     html = "";
   }
 
   if (NEWS_ENABLED) {
-    html = "<div class='w3-cell-row' style='width:100%'><h2>News (" + NEWS_SOURCE + ")</h2></div>";
+    html = String(F("<div class='w3-cell-row' style='width:100%'><h2>News (")) + NEWS_SOURCE + F(")</h2></div>");
     if (newsClient.getTitle(0) == "") {
-      html += "<p>Please <a href='/configurenews'>Configure News</a> API</p>";
+      html += F("<p>Please <a href='/configurenews'>Configure News</a> API</p>");
       server.sendContent(html);
       html = "";
     } else {
       for (int inx = 0; inx < 10; inx++) {
-        html = "<div class='w3-cell-row'><a href='" + htmlEscape(safeUrl(newsClient.getUrl(inx))) + "' target='_BLANK'>" + htmlEscape(newsClient.getTitle(inx)) + "</a></div>";
-        html += htmlEscape(newsClient.getDescription(inx)) + "<br/><br/>";
+        html = String(F("<div class='w3-cell-row'><a href='")) + htmlEscape(safeUrl(newsClient.getUrl(inx))) + F("' target='_BLANK'>") + htmlEscape(newsClient.getTitle(inx)) + F("</a></div>");
+        html += htmlEscape(newsClient.getDescription(inx)) + F("<br/><br/>");
         server.sendContent(html);
         html = "";
       }
@@ -979,12 +1011,12 @@ void displayWeatherData() {
 }
 
 void configModeCallback (WiFiManager *myWiFiManager) {
-  Serial.println("Modo de Configuracion");
+  Serial.println(F("Modo de Configuracion"));
   Serial.println(WiFi.softAPIP());
-  Serial.println("Wifi Manager");
-  Serial.println("Por favor conectar a AP");
+  Serial.println(F("Wifi Manager"));
+  Serial.println(F("Por favor conectar a AP"));
   Serial.println(myWiFiManager->getConfigPortalSSID());
-  Serial.println("Para entrar a la configuracion del WIFI");
+  Serial.println(F("Para entrar a la configuracion del WIFI"));
   scrollMessage("Por favor conectar a AP: " + String(myWiFiManager->getConfigPortalSSID()));
   centerPrint("wifi");
 }
@@ -1002,17 +1034,17 @@ void flashLED(int number, int delayTime) {
 }
 
 String getTempSymbol() {
-  String rtnValue = "F";
+  String rtnValue = F("F");
   if (IS_METRIC) {
-    rtnValue = "C";
+    rtnValue = F("C");
   }
   return rtnValue;
 }
 
 String getSpeedSymbol() {
-  String rtnValue = "mph";
+  String rtnValue = F("mph");
   if (IS_METRIC) {
-    rtnValue = "kph";
+    rtnValue = F("kph");
   }
   return rtnValue;
 }
@@ -1022,7 +1054,7 @@ String getPressureSymbol()
   String rtnValue = "";
   if (IS_METRIC)
   {
-    rtnValue = "mb";
+    rtnValue = F("mb");
   }
   return rtnValue;
 }
@@ -1050,11 +1082,11 @@ String getTimeTillUpdate() {
 
   rtnValue += String(hours) + ":";
   if (minutes < 10) {
-    rtnValue += "0";
+    rtnValue += F("0");
   }
   rtnValue += String(minutes) + ":";
   if (seconds < 10) {
-    rtnValue += "0";
+    rtnValue += F("0");
   }
   rtnValue += String(seconds);
 
@@ -1080,11 +1112,12 @@ void enableDisplay(boolean enable) {
       displayOffEpoch = 0;  // reset
     }
     matrix.shutdown(false);
-    matrix.fillScreen(LOW); // show black
-    Serial.println("El display fue prendido: " + String(now()));
+    invalidateClock();
+    Serial.println(String(F("El display fue prendido: ")) + String(now()));
   } else {
     matrix.shutdown(true);
-    Serial.println("El Display fue apagado: " + String(now()));
+    scrolling = false;
+    Serial.println(String(F("El Display fue apagado: ")) + String(now()));
     displayOffEpoch = lastEpoch;
   }
 }
@@ -1126,7 +1159,7 @@ void checkDisplay() {
   }
   scheduledDisplayState = state;
   if (shouldBeOn != displayOn) {
-    Serial.println(String("Horario: ") + (shouldBeOn ? "prender" : "apagar") + " el display (" + zeroPad(hour()) + ":" + zeroPad(minute()) + ")");
+    Serial.println(String("Horario: ") + (shouldBeOn ? "prender" : "apagar") + F(" el display (") + zeroPad(hour()) + F(":") + zeroPad(minute()) + F(")"));
     enableDisplay(shouldBeOn);
   }
 }
@@ -1143,7 +1176,7 @@ void mountFileSystem() {
     return;
   }
 
-  Serial.println("LittleFS no montado: buscando configuracion en SPIFFS");
+  Serial.println(F("LittleFS no montado: buscando configuracion en SPIFFS"));
   String oldConfig = "";
   SPIFFSConfig spiffsConfig;
   spiffsConfig.setAutoFormat(false);
@@ -1159,7 +1192,7 @@ void mountFileSystem() {
 
   LittleFS.format();
   if (!LittleFS.begin()) {
-    Serial.println("No se pudo montar LittleFS");
+    Serial.println(F("No se pudo montar LittleFS"));
     return;
   }
   if (oldConfig.length() > 0) {
@@ -1167,7 +1200,6 @@ void mountFileSystem() {
     if (migrated) {
       migrated.print(oldConfig);
       migrated.close();
-      Serial.println("Configuracion migrada de SPIFFS a LittleFS (" + String(oldConfig.length()) + " bytes)");
     }
   }
 }
@@ -1177,9 +1209,9 @@ void writeCityIds() {
   // Save the settings to the file system so they survive a power cut.
   File f = LittleFS.open(CONFIG, "w");
   if (!f) {
-    Serial.println("Fallo al abrir el archivo");
+    Serial.println(F("Fallo al abrir el archivo"));
   } else {
-    Serial.println("Guardando configuraciones...");
+    Serial.println(F("Guardando configuraciones..."));
     f.println("timeZone=" + TIME_ZONE);
     f.println("APIKEY=" + APIKEY);
     f.println("latitude=" + String(LATITUDE));
@@ -1222,7 +1254,7 @@ void writeCityIds() {
 
 void readCityIds() {
   if (LittleFS.exists(CONFIG) == false) {
-    Serial.println("El archivo de configuraciones todavia no existe");
+    Serial.println(F("El archivo de configuraciones todavia no existe"));
     writeCityIds();
     return;
   }
@@ -1233,154 +1265,121 @@ void readCityIds() {
     if (line.indexOf("timeZone=") >= 0) {
       TIME_ZONE = line.substring(line.lastIndexOf("timeZone=") + 9);
       TIME_ZONE.trim();
-      Serial.println("timeZone=" + TIME_ZONE);
     }
     if (line.indexOf("APIKEY=") >= 0) {
       APIKEY = line.substring(line.lastIndexOf("APIKEY=") + 7);
       APIKEY.trim();
-      Serial.println("APIKEY: " + APIKEY);
     }
     if (line.indexOf("latitude=") >= 0) {
       LATITUDE = line.substring(line.lastIndexOf("latitude=") + 9);
       LATITUDE.trim();
-      Serial.println("LATITUDE: " + LATITUDE);
     }
     if (line.indexOf("longitude=") >= 0) {
       LONGITUDE = line.substring(line.lastIndexOf("longitude=") + 10);
       LONGITUDE.trim();
-      Serial.println("LONGITUDE: " + LONGITUDE);
     }
     if (line.indexOf("newsSource=") >= 0) {
       NEWS_SOURCE = line.substring(line.lastIndexOf("newsSource=") + 11);
       NEWS_SOURCE.trim();
-      Serial.println("newsSource=" + NEWS_SOURCE);
     }
     if (line.indexOf("isNews=") >= 0) {
       NEWS_ENABLED = line.substring(line.lastIndexOf("isNews=") + 7).toInt();
-      Serial.println("NEWS_ENABLED=" + String(NEWS_ENABLED));
     }
     if (line.indexOf("newsApiKey=") >= 0) {
       NEWS_API_KEY = line.substring(line.lastIndexOf("newsApiKey=") + 11);
       NEWS_API_KEY.trim();
-      Serial.println("NEWS_API_KEY: " + NEWS_API_KEY);
     }
     if (line.indexOf("isFlash=") >= 0) {
       flashOnSeconds = line.substring(line.lastIndexOf("isFlash=") + 8).toInt();
-      Serial.println("flashOnSeconds=" + String(flashOnSeconds));
     }
     if (line.indexOf("is24hour=") >= 0) {
       IS_24HOUR = line.substring(line.lastIndexOf("is24hour=") + 9).toInt();
-      Serial.println("IS_24HOUR=" + String(IS_24HOUR));
     }
     if (line.indexOf("isPM=") >= 0) {
       IS_PM = line.substring(line.lastIndexOf("isPM=") + 5).toInt();
-      Serial.println("IS_PM=" + String(IS_PM));
     }
     if (line.indexOf("wideclockformat=") >= 0) {
       Wide_Clock_Style = line.substring(line.lastIndexOf("wideclockformat=") + 16);
       Wide_Clock_Style.trim();
-      Serial.println("Wide_Clock_Style=" + Wide_Clock_Style);
     }
     if (line.indexOf("isMetric=") >= 0) {
       IS_METRIC = line.substring(line.lastIndexOf("isMetric=") + 9).toInt();
-      Serial.println("IS_METRIC=" + String(IS_METRIC));
     }
     if (line.indexOf("refreshRate=") >= 0) {
       minutesBetweenDataRefresh = line.substring(line.lastIndexOf("refreshRate=") + 12).toInt();
       if (minutesBetweenDataRefresh == 0) {
         minutesBetweenDataRefresh = 15; // can't be zero
       }
-      Serial.println("minutesBetweenDataRefresh=" + String(minutesBetweenDataRefresh));
     }
     if (line.indexOf("minutesBetweenScrolling=") >= 0) {
       displayRefreshCount = 1;
       minutesBetweenScrolling = line.substring(line.lastIndexOf("minutesBetweenScrolling=") + 24).toInt();
-      Serial.println("minutesBetweenScrolling=" + String(minutesBetweenScrolling));
     }
     if (line.indexOf("marqueeMessage=") >= 0) {
       marqueeMessage = line.substring(line.lastIndexOf("marqueeMessage=") + 15);
       marqueeMessage.trim();
-      Serial.println("marqueeMessage=" + marqueeMessage);
     }
     if (line.indexOf("timeDisplayTurnsOn=") >= 0) {
       timeDisplayTurnsOn = line.substring(line.lastIndexOf("timeDisplayTurnsOn=") + 19);
       timeDisplayTurnsOn.trim();
-      Serial.println("timeDisplayTurnsOn=" + timeDisplayTurnsOn);
     }
     if (line.indexOf("timeDisplayTurnsOff=") >= 0) {
       timeDisplayTurnsOff = line.substring(line.lastIndexOf("timeDisplayTurnsOff=") + 20);
       timeDisplayTurnsOff.trim();
-      Serial.println("timeDisplayTurnsOff=" + timeDisplayTurnsOff);
     }
     if (line.indexOf("ledIntensity=") >= 0) {
       displayIntensity = line.substring(line.lastIndexOf("ledIntensity=") + 13).toInt();
-      Serial.println("displayIntensity=" + String(displayIntensity));
     }
     if (line.indexOf("scrollSpeed=") >= 0) {
       displayScrollSpeed = line.substring(line.lastIndexOf("scrollSpeed=") + 12).toInt();
-      Serial.println("displayScrollSpeed=" + String(displayScrollSpeed));
     }
     if (line.indexOf("isOctoPrint=") >= 0) {
       OCTOPRINT_ENABLED = line.substring(line.lastIndexOf("isOctoPrint=") + 12).toInt();
-      Serial.println("OCTOPRINT_ENABLED=" + String(OCTOPRINT_ENABLED));
     }
     if (line.indexOf("isOctoProgress=") >= 0) {
       OCTOPRINT_PROGRESS = line.substring(line.lastIndexOf("isOctoProgress=") + 15).toInt();
-      Serial.println("OCTOPRINT_PROGRESS=" + String(OCTOPRINT_PROGRESS));
     }
     if (line.indexOf("octoKey=") >= 0) {
       OctoPrintApiKey = line.substring(line.lastIndexOf("octoKey=") + 8);
       OctoPrintApiKey.trim();
-      Serial.println("OctoPrintApiKey=" + OctoPrintApiKey);
     }
     if (line.indexOf("octoServer=") >= 0) {
       OctoPrintServer = line.substring(line.lastIndexOf("octoServer=") + 11);
       OctoPrintServer.trim();
-      Serial.println("OctoPrintServer=" + OctoPrintServer);
     }
     if (line.indexOf("octoPort=") >= 0) {
       OctoPrintPort = line.substring(line.lastIndexOf("octoPort=") + 9).toInt();
-      Serial.println("OctoPrintPort=" + String(OctoPrintPort));
     }
     if (line.indexOf("octoUser=") >= 0) {
       OctoAuthUser = line.substring(line.lastIndexOf("octoUser=") + 9);
       OctoAuthUser.trim();
-      Serial.println("OctoAuthUser=" + OctoAuthUser);
     }
     if (line.indexOf("octoPass=") >= 0) {
       OctoAuthPass = line.substring(line.lastIndexOf("octoPass=") + 9);
       OctoAuthPass.trim();
-      Serial.println("OctoAuthPass=" + OctoAuthPass);
     }
     if (line.indexOf("SHOW_CITY=") >= 0) {
       SHOW_CITY = line.substring(line.lastIndexOf("SHOW_CITY=") + 10).toInt();
-      Serial.println("SHOW_CITY=" + String(SHOW_CITY));
     }
     if (line.indexOf("SHOW_CONDITION=") >= 0) {
       SHOW_CONDITION = line.substring(line.lastIndexOf("SHOW_CONDITION=") + 15).toInt();
-      Serial.println("SHOW_CONDITION=" + String(SHOW_CONDITION));
     }
     if (line.indexOf("SHOW_HUMIDITY=") >= 0) {
       SHOW_HUMIDITY = line.substring(line.lastIndexOf("SHOW_HUMIDITY=") + 14).toInt();
-      Serial.println("SHOW_HUMIDITY=" + String(SHOW_HUMIDITY));
     }
     if (line.indexOf("SHOW_WIND=") >= 0) {
       SHOW_WIND = line.substring(line.lastIndexOf("SHOW_WIND=") + 10).toInt();
-      Serial.println("SHOW_WIND=" + String(SHOW_WIND));
     }
     if (line.indexOf("SHOW_PRESSURE=") >= 0) {
       SHOW_PRESSURE = line.substring(line.lastIndexOf("SHOW_PRESSURE=") + 14).toInt();
-      Serial.println("SHOW_PRESSURE=" + String(SHOW_PRESSURE));
     }
 
     if (line.indexOf("SHOW_HIGHLOW=") >= 0) {
       SHOW_HIGHLOW = line.substring(line.lastIndexOf("SHOW_HIGHLOW=") + 13).toInt();
-      Serial.println("SHOW_HIGHLOW=" + String(SHOW_HIGHLOW));
     }
     
     if (line.indexOf("SHOW_DATE=") >= 0) {
       SHOW_DATE = line.substring(line.lastIndexOf("SHOW_DATE=") + 10).toInt();
-      Serial.println("SHOW_DATE=" + String(SHOW_DATE));
     }
   }
   fr.close();
@@ -1394,36 +1393,62 @@ void readCityIds() {
   printerClient.updateOctoPrintClient(OctoPrintApiKey, OctoPrintServer, OctoPrintPort, OctoAuthUser, OctoAuthPass);
 }
 
-void scrollMessage(String msg) {
-  msg += " "; // add a space at the end
-  for ( int i = 0 ; i < width * msg.length() + matrix.width() - 1 - spacer; i++ ) {
+// Starts scrolling a text; loop() advances it with scrollStep().
+void startScroll(const String& msg) {
+  scrollText = msg + F(" "); // add a space at the end
+  scrollFrame = 0;
+  scrollFrames = width * scrollText.length() + matrix.width() - 1 - spacer;
+  lastScrollStep = 0;
+  scrolling = true;
+}
+
+// Draws the next column of the scrolling text when it is time (every displayScrollSpeed ms).
+// Returns false once the whole text has gone by.
+boolean scrollStep() {
+  if (!scrolling) {
+    return false;
+  }
+  if (millis() - lastScrollStep < (unsigned long)displayScrollSpeed) {
+    return true;
+  }
+  lastScrollStep = millis();
+
+  matrix.fillScreen(LOW);
+  int letter = scrollFrame / width;
+  int x = (matrix.width() - 1) - scrollFrame % width;
+  int y = (matrix.height() - 8) / 2; // center the text vertically
+  while (x + width - spacer >= 0 && letter >= 0) {
+    if (letter < (int)scrollText.length()) {
+      matrix.drawChar(x, y, scrollText[letter], HIGH, LOW, 1);
+    }
+    letter--;
+    x -= width;
+  }
+  matrix.write(); // Send bitmap to display
+
+  scrollFrame++;
+  if (scrollFrame >= scrollFrames) {
+    scrolling = false;
+    scrollText = "";
+    matrix.setCursor(0, 0);
+    invalidateClock();
+  }
+  return scrolling;
+}
+
+// Scrolls a text and waits until it ends. Only for setup() (boot / WiFi setup messages),
+// before loop() runs; the web server and OTA are still answered meanwhile.
+void scrollMessage(const String& msg) {
+  startScroll(msg);
+  while (scrollStep()) {
     if (WEBSERVER_ENABLED) {
       server.handleClient();
     }
     if (ENABLE_OTA) {
       ArduinoOTA.handle();
     }
-    if (refresh == 1) i = 0;
-    refresh = 0;
-    matrix.fillScreen(LOW);
-
-    int letter = i / width;
-    int x = (matrix.width() - 1) - i % width;
-    int y = (matrix.height() - 8) / 2; // center the text vertically
-
-    while ( x + width - spacer >= 0 && letter >= 0 ) {
-      if ( letter < msg.length() ) {
-        matrix.drawChar(x, y, msg[letter], HIGH, LOW, 1);
-      }
-
-      letter--;
-      x -= width;
-    }
-
-    matrix.write(); // Send bitmap to display
-    delay(displayScrollSpeed);
+    delay(1);
   }
-  matrix.setCursor(0, 0);
 }
 
 void centerPrint(String msg) {
