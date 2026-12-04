@@ -23,6 +23,7 @@ const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 
 void registerWebRoutes() {
   server.on("/", HTTP_GET, handleHomePage);
   server.on("/s.css", HTTP_GET, handleStyle);
+  server.on("/favicon.svg", HTTP_GET, handleFavicon);
   server.on("/configure", HTTP_GET, handleConfigure);
   server.on("/configurenews", HTTP_GET, handleNewsConfigure);
   server.on("/configureoctoprint", HTTP_GET, handleOctoprintConfigure);
@@ -56,6 +57,11 @@ void handleStyle() {
   server.send_P(200, "text/css", WEB_CSS);
 }
 
+void handleFavicon() {
+  server.sendHeader(F("Cache-Control"), F("public, max-age=31536000, immutable"));
+  server.send_P(200, "image/svg+xml", WEB_FAVICON);
+}
+
 void redirectTo(const String& location) {
   server.sendHeader(F("Location"), location, true);
   server.sendHeader(F("Cache-Control"), F("no-cache, no-store"));
@@ -75,7 +81,7 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   html.p(T(T_HTML_LANG));
   html.p(PSTR("><head><meta charset=utf-8>"
               "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
-              "<link rel=icon href=\"data:,\"><link rel=stylesheet href=\"/s.css?v="));
+              "<link rel=icon type=image/svg+xml href=/favicon.svg><link rel=stylesheet href=\"/s.css?v="));
   html.s(webCssVersion());
   html.p(PSTR("\">"
               // light/dark choice saved in this browser (before drawing, so the page does not flash)
