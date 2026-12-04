@@ -184,6 +184,33 @@ extern uint8_t uiLang;
   X(D_MERRY_XMAS, "¡Feliz Navidad!", "Merry Christmas!") \
   X(D_HAPPY_NEW_YEAR, "¡Feliz {}!", "Happy {}!") \
   X(D_PI_DAY, "¡Feliz Día de π! π = 3,14159265358979", "Happy Pi Day! π = 3.14159265358979") \
+  /* football (football.ino): {} = "Boca Juniors 1-0 Rosario Central"; {1} team, {2} score, {3} rival */ \
+  X(D_FB_KICKOFF, "Empezó: {}", "Kick-off: {}") \
+  X(D_FB_GOAL, "¡Gol de {}!", "Goal for {}!") \
+  X(D_FB_GOAL_RIVAL, "Gol de {}:", "Goal for {}:") \
+  X(D_FB_PENALTY, " (penal)", " (pen.)") \
+  X(D_FB_OWN_GOAL, " (en contra)", " (o.g.)") \
+  X(D_FB_HALFTIME, "Entretiempo: {}", "Half time: {}") \
+  X(D_FB_HT_CLOCK, "entretiempo", "half time") \
+  X(D_FB_FINAL, "Final: {}", "Full time: {}") \
+  X(D_FB_AET, " (alargue)", " (a.e.t.)") \
+  X(D_FB_PENS, " (penales {})", " ({} on penalties)") \
+  X(D_FB_SUSPENDED, "Partido suspendido: {}", "Match suspended: {}") \
+  X(D_FB_POSTPONED, "Postergado: {}", "Postponed: {}") \
+  X(D_FB_WON, "{1} ganó {2} a {3}", "{1} beat {3} {2}") \
+  X(D_FB_LOST, "{1} perdió {2} con {3}", "{1} lost {2} to {3}") \
+  X(D_FB_DREW, "{1} empató {2} con {3}", "{1} drew {2} with {3}") \
+  X(D_FB_PENS_WON, " y ganó {} por penales", " and won {} on penalties") \
+  X(D_FB_PENS_LOST, " y perdió {} por penales", " and lost {} on penalties") \
+  X(D_FB_TODAY_AT, "Hoy {}: ", "Today {}: ") \
+  X(D_FB_TOMORROW_AT, "Mañana {}: ", "Tomorrow {}: ") \
+  X(D_FB_VS, " vs ", "") \
+  X(D_FB_RIVAL, "Rival", "") \
+  X(D_FB_LIVE, "En vivo: {}", "Live: {}") \
+  X(D_FB_NEXT, "Próximo: {}", "Next: {}") \
+  X(D_FB_NONE, "No hay partidos próximos", "No upcoming matches") \
+  X(D_FB_NO_TEAM, "Elegí un equipo", "Choose a team") \
+  X(D_FB_WAITING, "Todavía no se descargaron los partidos", "The matches have not been downloaded yet") \
   X(D_SUMMER, "Hoy empieza el verano: el día más largo del año", "Summer starts today: the longest day of the year") \
   X(D_WINTER, "Hoy empieza el invierno: la noche más larga del año", "Winter starts today: the longest night of the year") \
   X(D_HALLOWEEN, "¡Feliz Halloween!", "Happy Halloween!") \
