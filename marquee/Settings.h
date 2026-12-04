@@ -52,6 +52,7 @@ SOFTWARE.
 #include "NewsClient.h"
 #include "NewsSources.h"
 #include "OctoPrintClient.h"
+#include "ForecastClient.h"
 
 //******************************
 // Start Settings
@@ -101,6 +102,21 @@ int ledRotation = 3;
 
 String timeDisplayTurnsOn = "07:30";  // 24 Hour Format HH:MM -- Leave blank for always on. (ie 05:30)
 String timeDisplayTurnsOff = "01:30"; // 24 Hour Format HH:MM -- Leave blank for always on. Both must be set to work.
+
+// Forecast alerts and summaries (Open-Meteo, no API key) -- managed in the Web Interface
+boolean FORECAST_ENABLED = true;  // turns all of them on or off
+boolean ALERT_RAIN = true;        // "Rain in 40 minutes, take an umbrella" (next 2 hours)
+boolean ALERT_RAIN_STOP = true;   // "Rain stops in 30 minutes"
+boolean ALERT_STORM = true;       // thunderstorm in the next 12 hours
+boolean ALERT_WIND = true;        // gusts of at least ALERT_WIND_KMH in the next 12 hours
+int ALERT_WIND_KMH = 60;
+boolean ALERT_FROST = true;       // tomorrow's low at or below 2°C (from 18:00)
+boolean ALERT_CHANGE = true;      // tomorrow 6°C colder or warmer than today (from 18:00)
+boolean SUMMARY_TOMORROW = true;  // tomorrow's forecast from 22:00
+boolean SUMMARY_TODAY = true;     // today's forecast from 6:00 to 10:00
+boolean ALERT_BEEP = true;        // beep the first time an alert shows up
+boolean ALERT_FLASH = true;       // flash the display the first time an alert shows up (not with an animation)
+boolean ALERT_ANIMATION = true;   // rain / storm animation before the text
 
 // OctoPrint Monitoring -- Monitor your 3D printer OctoPrint Server
 boolean OCTOPRINT_ENABLED = false;
