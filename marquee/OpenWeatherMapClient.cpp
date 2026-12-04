@@ -95,44 +95,54 @@ void OpenWeatherMapClient::updateWeather() {
     return;
   }
 
-  const size_t bufferSize = 710;
-  DynamicJsonBuffer jsonBuffer(bufferSize);
-
-  // Parse JSON object
-  JsonObject& root = jsonBuffer.parseObject(weatherClient);
-  if (!root.success()) {
-    Serial.println(F("Weather Data Parsing failed!"));
+  // Parse JSON object (only the fields used below are kept in memory)
+  JsonDocument filter;
+  filter["coord"] = true;
+  filter["dt"] = true;
+  filter["name"] = true;
+  filter["sys"]["country"] = true;
+  filter["main"] = true;
+  filter["weather"][0]["main"] = true;
+  filter["weather"][0]["id"] = true;
+  filter["weather"][0]["description"] = true;
+  filter["weather"][0]["icon"] = true;
+  filter["wind"] = true;
+  filter["timezone"] = true;
+  filter["message"] = true;
+  JsonDocument root;
+  DeserializationError parseError = deserializeJson(root, weatherClient, DeserializationOption::Filter(filter));
+  weatherClient.stop(); //stop client
+  if (parseError) {
+    Serial.println("Weather Data Parsing failed: " + String(parseError.c_str()));
     weathers[0].error = "Weather Data Parsing failed!";
     return;
   }
 
-  weatherClient.stop(); //stop client
-
-  if (root.measureLength() <= 150) {
-    Serial.println("Error Does not look like we got the data.  Size: " + String(root.measureLength()));
+  if (!root["main"].is<JsonObject>()) {
+    Serial.println(F("Error Does not look like we got the data"));
     weathers[0].cached = true;
-    weathers[0].error = (const char*)root["message"];
+    weathers[0].error = jsonText(root["message"]);
     Serial.println("Error: " + weathers[0].error);
     return;
   }
   
-  weathers[0].lat = (const char*)root["coord"]["lat"];
-  weathers[0].lon = (const char*)root["coord"]["lon"];
-  weathers[0].dt = (const char*)root["dt"];
-  weathers[0].city = (const char*)root["name"];
-  weathers[0].country = (const char*)root["sys"]["country"];
-  weathers[0].temp = (const char*)root["main"]["temp"];
-  weathers[0].humidity = (const char*)root["main"]["humidity"];
-  weathers[0].condition = (const char*)root["weather"][0]["main"];
-  weathers[0].wind = (const char*)root["wind"]["speed"];
-  weathers[0].weatherId = (const char*)root["weather"][0]["id"];
-  weathers[0].description = (const char*)root["weather"][0]["description"];
-  weathers[0].icon = (const char*)root["weather"][0]["icon"];
-  weathers[0].pressure = (const char*)root["main"]["pressure"];
-  weathers[0].direction = (const char*)root["wind"]["deg"];
-  weathers[0].high = (const char*)root["main"]["temp_max"];
-  weathers[0].low = (const char*)root["main"]["temp_min"];
-  weathers[0].timeZone = (const char*)root["sys"]["timezone"];
+  weathers[0].lat = jsonText(root["coord"]["lat"]);
+  weathers[0].lon = jsonText(root["coord"]["lon"]);
+  weathers[0].dt = jsonText(root["dt"]);
+  weathers[0].city = jsonText(root["name"]);
+  weathers[0].country = jsonText(root["sys"]["country"]);
+  weathers[0].temp = jsonText(root["main"]["temp"]);
+  weathers[0].humidity = jsonText(root["main"]["humidity"]);
+  weathers[0].condition = jsonText(root["weather"][0]["main"]);
+  weathers[0].wind = jsonText(root["wind"]["speed"]);
+  weathers[0].weatherId = jsonText(root["weather"][0]["id"]);
+  weathers[0].description = jsonText(root["weather"][0]["description"]);
+  weathers[0].icon = jsonText(root["weather"][0]["icon"]);
+  weathers[0].pressure = jsonText(root["main"]["pressure"]);
+  weathers[0].direction = jsonText(root["wind"]["deg"]);
+  weathers[0].high = jsonText(root["main"]["temp_max"]);
+  weathers[0].low = jsonText(root["main"]["temp_min"]);
+  weathers[0].timeZone = jsonText(root["timezone"]);  // OpenWeatherMap sends it at the top level
 
   if (units == "metric") {
     // convert to kph from m/s

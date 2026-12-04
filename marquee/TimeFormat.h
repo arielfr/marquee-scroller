@@ -2,7 +2,7 @@
 // Local time from NTP + POSIX time zone rules (replaces the TimeZoneDB API).
 //
 // The ESP8266 keeps UTC in sync with NTP on its own (configTime). The selected
-// zone is applied with setenv("TZ") + tzset(), so daylight saving changes happen
+// zone is applied as a POSIX TZ rule (setTZ/configTime), so daylight saving changes happen
 // automatically. TimeLib (hour(), minute(), weekday()...) is fed local time
 // through setSyncProvider(ntpLocalTime).
 

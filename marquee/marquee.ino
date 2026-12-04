@@ -27,7 +27,7 @@
 
 #include "Settings.h"
 
-#define VERSION "2.16"
+#define VERSION "2.17"
 
 #define HOSTNAME "CLOCK-"   // WiFi setup hotspot: CLOCK-<chip id>
 #define MDNS_NAME "clock"  // http://clock.local, OTA and DHCP hostname
@@ -172,8 +172,7 @@ int externalLight = LED_BUILTIN; // LED_BUILTIN is is the built in LED on the We
 
 void setup() {
   Serial.begin(115200);
-  SPIFFS.begin();
-  //SPIFFS.remove(CONFIG);
+  mountFileSystem();
   delay(10);
 
   // Initialize digital pin for LED
@@ -443,9 +442,9 @@ String hourMinutes(boolean isRefresh) {
     return "--:--";  // NTP has not answered yet: never show a made-up time
   }
   if (IS_24HOUR) {
-    return hour() + secondsIndicator(isRefresh) + zeroPad(minute());
+    return String(hour()) + secondsIndicator(isRefresh) + zeroPad(minute());
   } else {
-    return hourFormat12() + secondsIndicator(isRefresh) + zeroPad(minute());
+    return String(hourFormat12()) + secondsIndicator(isRefresh) + zeroPad(minute());
   }
 }
 
@@ -530,7 +529,7 @@ void handleLocations() {
 
 void handleSystemReset() {
   Serial.println("Reiniciando configuracion del sistema");
-  if (SPIFFS.remove(CONFIG)) {
+  if (LittleFS.remove(CONFIG)) {
     redirectHome();
     ESP.restart();
   }
@@ -1132,10 +1131,51 @@ void checkDisplay() {
   }
 }
 
+// Mounts LittleFS. Firmware before 2.17 used SPIFFS on the same flash area: the first time
+// this runs, conf.txt is read from SPIFFS, the area is formatted as LittleFS and the file
+// is written back, so the settings (API keys, location...) survive the update.
+// Auto-format is off for both: a failed mount must never wipe the other format's data.
+void mountFileSystem() {
+  LittleFSConfig littleFsConfig;
+  littleFsConfig.setAutoFormat(false);
+  LittleFS.setConfig(littleFsConfig);
+  if (LittleFS.begin()) {
+    return;
+  }
+
+  Serial.println("LittleFS no montado: buscando configuracion en SPIFFS");
+  String oldConfig = "";
+  SPIFFSConfig spiffsConfig;
+  spiffsConfig.setAutoFormat(false);
+  SPIFFS.setConfig(spiffsConfig);
+  if (SPIFFS.begin()) {
+    File old = SPIFFS.open(CONFIG, "r");
+    if (old) {
+      oldConfig = old.readString();
+      old.close();
+    }
+    SPIFFS.end();
+  }
+
+  LittleFS.format();
+  if (!LittleFS.begin()) {
+    Serial.println("No se pudo montar LittleFS");
+    return;
+  }
+  if (oldConfig.length() > 0) {
+    File migrated = LittleFS.open(CONFIG, "w");
+    if (migrated) {
+      migrated.print(oldConfig);
+      migrated.close();
+      Serial.println("Configuracion migrada de SPIFFS a LittleFS (" + String(oldConfig.length()) + " bytes)");
+    }
+  }
+}
+
 void writeCityIds() {
   sanitizeSettings();
-  // Save decoded message to SPIFFS file for playback on power up.
-  File f = SPIFFS.open(CONFIG, "w");
+  // Save the settings to the file system so they survive a power cut.
+  File f = LittleFS.open(CONFIG, "w");
   if (!f) {
     Serial.println("Fallo al abrir el archivo");
   } else {
@@ -1181,12 +1221,12 @@ void writeCityIds() {
 }
 
 void readCityIds() {
-  if (SPIFFS.exists(CONFIG) == false) {
+  if (LittleFS.exists(CONFIG) == false) {
     Serial.println("El archivo de configuraciones todavia no existe");
     writeCityIds();
     return;
   }
-  File fr = SPIFFS.open(CONFIG, "r");
+  File fr = LittleFS.open(CONFIG, "r");
   String line;
   while (fr.available()) {
     line = fr.readStringUntil('\n');

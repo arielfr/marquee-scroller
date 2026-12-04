@@ -110,26 +110,26 @@ void OctoPrintClient::getPrinterJobResults() {
     return;
   }
 
-  const size_t bufferSize = JSON_OBJECT_SIZE(1) + JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(3) + 2*JSON_OBJECT_SIZE(5) + JSON_OBJECT_SIZE(6) + 710;
-  DynamicJsonBuffer jsonBuffer(bufferSize);
-
   // Parse JSON object
-  JsonObject& root = jsonBuffer.parseObject(printClient);
-  if (!root.success()) {
-    Serial.println(F("OctoPrint Data Parsing failed!"));
+  JsonDocument root;
+  DeserializationError parseError = deserializeJson(root, printClient);
+  if (parseError) {
+    Serial.println("OctoPrint Data Parsing failed: " + String(parseError.c_str()));
+    resetPrintData();
+    printerData.error = "OctoPrint Data Parsing failed";
     return;
   }
   
-  printerData.averagePrintTime = (const char*)root["job"]["averagePrintTime"];
-  printerData.estimatedPrintTime = (const char*)root["job"]["estimatedPrintTime"];
-  printerData.fileName = (const char*)root["job"]["file"]["name"];
-  printerData.fileSize = (const char*)root["job"]["file"]["size"];
-  printerData.lastPrintTime = (const char*)root["job"]["lastPrintTime"];
-  printerData.progressCompletion = (const char*)root["progress"]["completion"];
-  printerData.progressFilepos = (const char*)root["progress"]["filepos"];
-  printerData.progressPrintTime = (const char*)root["progress"]["printTime"];
-  printerData.progressPrintTimeLeft = (const char*)root["progress"]["printTimeLeft"];
-  printerData.state = (const char*)root["state"];
+  printerData.averagePrintTime = jsonText(root["job"]["averagePrintTime"]);
+  printerData.estimatedPrintTime = jsonText(root["job"]["estimatedPrintTime"]);
+  printerData.fileName = jsonText(root["job"]["file"]["name"]);
+  printerData.fileSize = jsonText(root["job"]["file"]["size"]);
+  printerData.lastPrintTime = jsonText(root["job"]["lastPrintTime"]);
+  printerData.progressCompletion = jsonText(root["progress"]["completion"]);
+  printerData.progressFilepos = jsonText(root["progress"]["filepos"]);
+  printerData.progressPrintTime = jsonText(root["progress"]["printTime"]);
+  printerData.progressPrintTimeLeft = jsonText(root["progress"]["printTimeLeft"]);
+  printerData.state = jsonText(root["state"]);
 
   if (isPrinting()) {
     Serial.println("Status: " + printerData.state + " " + printerData.fileName + "(" + printerData.progressCompletion + "%)");

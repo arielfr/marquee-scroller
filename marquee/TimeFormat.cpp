@@ -15,8 +15,8 @@ struct TimeZoneOption {
 
 // One entry per time zone, sorted by offset. Same offset with different daylight
 // saving rules gets its own entry (e.g. Santiago vs Caracas).
-// Kept in flash. Zone names must be letters only ("UYT3", not "<-03>3"): the C library
-// of core 2.5.2 does not understand the quoted form.
+// Kept in flash. Zone names use letters ("UYT3") rather than the quoted "<-03>3" form,
+// which older cores (2.5.x) could not parse.
 // Rules follow current tzdata: Paraguay is permanent -03 since 2024, Mexico has no DST
 // since 2022, Iran since 2022, Fiji since 2022.
 const TimeZoneOption TIME_ZONES[] PROGMEM = {
@@ -81,11 +81,14 @@ bool loadZone(const String& id, TimeZoneOption& out) {
   return false;
 }
 
+// POSIX rule of the selected zone, reused when (re)starting NTP.
+char currentPosix[40] = "UYT3";
+
 }  // namespace
 
 void startNtpClock() {
-  // Offsets stay at 0: the SNTP client keeps UTC and the TZ rules do the rest.
-  configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+  // Pass the zone rule itself: configTime(offset, dst, ...) would replace it with a fixed offset.
+  configTime(currentPosix, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
   setSyncProvider(ntpLocalTime);
   setSyncInterval(60);  // re-read local time every minute so DST changes show up right away
 
@@ -102,8 +105,8 @@ String applyTimeZone(const String& id) {
   if (!loadZone(id, zone)) {
     loadZone(DEFAULT_TIME_ZONE, zone);
   }
-  setenv("TZ", zone.posix, 1);
-  tzset();
+  strncpy(currentPosix, zone.posix, sizeof(currentPosix) - 1);
+  setTZ(currentPosix);
   if (clockIsSet()) {
     setTime(ntpLocalTime());  // show the new zone immediately, not at the next sync
   }
