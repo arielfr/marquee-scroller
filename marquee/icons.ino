@@ -259,6 +259,53 @@ static const uint16_t WAVE3[8] PROGMEM = {
   0b00000001000,
   0b00000000000};
 
+static const uint16_t DROP_OUTLINE[8] PROGMEM = {
+  0b00000100000,
+  0b00001010000,
+  0b00010001000,
+  0b00100000100,
+  0b00100000100,
+  0b00100000100,
+  0b00010001000,
+  0b00001110000};
+static const uint16_t TREE_SMALL[8] PROGMEM = {
+  0b00000100000,
+  0b00000100000,
+  0b00001110000,
+  0b00011111000,
+  0b00001110000,
+  0b00111111100,
+  0b01111111110,
+  0b00000100000};
+
+static const uint16_t PI_SMALL[8] PROGMEM = {
+  0b00000000000,
+  0b00111111100,
+  0b00010001000,
+  0b00010001000,
+  0b00010001000,
+  0b00010001000,
+  0b00100001100,
+  0b00000000000};
+static const uint16_t PUMPKIN_SMALL[8] PROGMEM = {
+  0b00000100000,
+  0b00001010000,
+  0b00111111100,
+  0b01101110110,
+  0b01111111110,
+  0b01010101010,
+  0b00111111100,
+  0b00000000000};
+static const uint16_t CAKE_SMALL[8] PROGMEM = {
+  0b00000000000,
+  0b00010101000,
+  0b00010101000,
+  0b00111111100,
+  0b00101010100,
+  0b00111111100,
+  0b00111111100,
+  0b00000000000};
+
 // Draws an 8-row bitmap (PROGMEM) with its top left corner at x, y.
 void drawRows(const uint16_t* rows, int x, int y) {
   for (int r = 0; r < 8; r++) {
@@ -412,6 +459,65 @@ void drawIcon(uint8_t icon, int x, int y, long step) {
       matrix.drawFastHLine(x + 6, y + top + 3, 4, HIGH);
       break;
     }
+    case ICON_SUNRISE:
+    case ICON_SUNSET:
+      drawSunOnHorizon(icon == ICON_SUNRISE, x, y, step);
+      break;
+    case ICON_MOON_PHASE:
+      drawMoonPhase(x, y);
+      break;
+    case ICON_TEMPERATURE:
+      drawThermometerNow(x, y, step);
+      break;
+    case ICON_HUMIDITY:
+      drawHumidityDrop(x, y, step);
+      break;
+    case ICON_WIND_ARROW:
+      drawWindArrow(x, y, step);
+      break;
+    case ICON_TREE:  // small tree, its lights blinking
+      drawRows(TREE_SMALL, x, y);
+      if (step % 4 < 2) {
+        matrix.drawPixel(x + 4, y + 3, LOW);
+        matrix.drawPixel(x + 7, y + 5, LOW);
+        matrix.drawPixel(x + 2, y + 6, LOW);
+      } else {
+        matrix.drawPixel(x + 6, y + 3, LOW);
+        matrix.drawPixel(x + 3, y + 5, LOW);
+        matrix.drawPixel(x + 8, y + 6, LOW);
+        matrix.drawPixel(x + 5, y + 6, LOW);
+      }
+      break;
+    case ICON_FIREWORK: {  // a burst opening up
+      int r = (step / 2) % 5;
+      static const int8_t dirs[8][2] = {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
+      if (r == 0) {
+        matrix.drawPixel(x + 5, y + 4, HIGH);
+      } else {
+        for (int i = 0; i < 8; i++) {
+          int k = (i % 2) ? (r * 3 + 2) / 4 : r;  // diagonals a bit shorter: round burst
+          matrix.drawPixel(x + 5 + dirs[i][0] * k, y + 4 + dirs[i][1] * k, HIGH);
+        }
+      }
+      break;
+    }
+    case ICON_PI:  // a sparkle jumping around it
+      drawRows(PI_SMALL, x, y);
+      matrix.drawPixel(x + (step % 4 < 2 ? 0 : 10), y + (step % 2 ? 0 : 7), HIGH);
+      break;
+    case ICON_PUMPKIN:  // the eyes blink
+      drawRows(PUMPKIN_SMALL, x, y);
+      if ((step / 3) % 4 == 3) {
+        matrix.drawPixel(x + 3, y + 3, HIGH);
+        matrix.drawPixel(x + 7, y + 3, HIGH);
+      }
+      break;
+    case ICON_CAKE:  // candle flames flickering
+      drawRows(CAKE_SMALL, x, y);
+      for (int c = 3; c <= 7; c += 2) {
+        if ((step + c) % 3 != 0) matrix.drawPixel(x + c, y, HIGH);
+      }
+      break;
     case ICON_CHECK: {  // drawn stroke by stroke (step 0..8)
       static const int8_t points[8][2] = {{2, 4}, {3, 5}, {4, 6}, {5, 5}, {6, 4}, {7, 3}, {8, 2}, {9, 1}};
       int count = step > 8 ? 8 : step;
@@ -420,6 +526,62 @@ void drawIcon(uint8_t icon, int x, int y, long step) {
         matrix.drawPixel(x + points[i][0], y + points[i][1] - 1, HIGH);
       }
       break;
+    }
+  }
+}
+
+// Thermometer showing the current temperature: the mercury rises to its level (0°C empty,
+// 35°C full), stays there a moment and starts again.
+void drawThermometerNow(int x, int y, long step) {
+  drawRows(THERMOMETER, x, y);
+  float t = weatherClient.getTemp(0).toFloat();
+  float celsius = IS_METRIC ? t : (t - 32) * 5 / 9;
+  int level = constrain((int)lround(celsius * 4 / 35), 0, 4);
+  int k = (step / 2) % (level + 6);
+  int shown = k < level ? k : level;
+  for (int r = 0; r < shown; r++) {
+    matrix.drawPixel(x + 5, y + 4 - r, HIGH);
+  }
+}
+
+// Drop filled up to the humidity, with a small ripple on top.
+void drawHumidityDrop(int x, int y, long step) {
+  drawRows(DROP_OUTLINE, x, y);
+  // inside of the drop, row by row (row, first column, last column), bottom up
+  static const int8_t inside[5][3] = {{6, 4, 6}, {5, 3, 7}, {4, 3, 7}, {3, 3, 7}, {2, 4, 6}};
+  int level = constrain((int)lround(weatherClient.getHumidity(0).toFloat() * 5 / 100), 0, 5);
+  for (int i = 0; i < level; i++) {
+    for (int c = inside[i][1]; c <= inside[i][2]; c++) {
+      boolean surface = i == level - 1 && level < 5;
+      if (!surface || (c + step / 3) % 2 == 0) {
+        matrix.drawPixel(x + c, y + inside[i][0], HIGH);
+      }
+    }
+  }
+}
+
+// Arrow pointing where the wind blows to (OpenWeatherMap gives where it comes from), nudging
+// forward now and then.
+void drawWindArrow(int x, int y, long step) {
+  static const int8_t dirs[8][2] = {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
+  float from = weatherClient.getDirection(0).toFloat();
+  int s = ((int)((from + 180 + 22.5) / 45)) % 8;
+  int vx = dirs[s][0], vy = dirs[s][1];
+  int cx = 5, cy = 3;
+  int nudge = (step / 4) % 2;
+  if (cx + vx * (3 + nudge) < 0 || cx + vx * (3 + nudge) > 10 || cy + vy * (3 + nudge) < 0 || cy + vy * (3 + nudge) > 7) {
+    nudge = 0;
+  }
+  cx += vx * nudge;
+  cy += vy * nudge;
+  for (int k = -3; k <= 3; k++) {  // shaft
+    matrix.drawPixel(x + cx + vx * k, y + cy + vy * k, HIGH);
+  }
+  int tx = cx + vx * 3, ty = cy + vy * 3;  // head: back from the tip along the two neighbor directions
+  for (int side = -1; side <= 1; side += 2) {
+    int n = (s + side + 8) % 8;
+    for (int k = 1; k <= 2; k++) {
+      matrix.drawPixel(x + tx - dirs[n][0] * k, y + ty - dirs[n][1] * k, HIGH);
     }
   }
 }

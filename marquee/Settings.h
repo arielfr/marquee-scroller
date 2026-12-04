@@ -116,6 +116,24 @@ boolean SUMMARY_TOMORROW = true;  // tomorrow's forecast from 22:00
 boolean SUMMARY_TODAY = true;     // today's forecast from 6:00 to 10:00
 boolean ALERT_BEEP = true;        // beep the first time an alert shows up
 
+// Special dates (celebrations.ino) -- turned on/off in the Web Interface
+const uint8_t CEL_XMAS = 0, CEL_NEW_YEAR = 1, CEL_PI = 2, CEL_SOLSTICE = 3, CEL_HALLOWEEN = 4, CEL_BIRTHDAY = 5, CEL_COUNT = 6;
+boolean CELEBRATE_XMAS = true;       // December 25: tree with lights and snow
+boolean CELEBRATE_NEW_YEAR = true;   // January 1: fireworks
+boolean CELEBRATE_PI = true;         // March 14: π
+boolean CELEBRATE_SOLSTICE = true;   // June 21 / December 21: start of summer or winter
+boolean CELEBRATE_HALLOWEEN = true;  // October 31: pumpkin and bats
+boolean CELEBRATE_BIRTHDAYS = true;  // the birthdays of the list below
+// Birthdays (web: Fechas): day, month and name
+#define BIRTHDAY_MAX 8
+struct Birthday {
+  uint8_t day;
+  uint8_t month;
+  String name;
+};
+Birthday birthdays[BIRTHDAY_MAX];
+uint8_t birthdayCount = 0;
+
 // OctoPrint Monitoring -- Monitor your 3D printer OctoPrint Server
 boolean OCTOPRINT_ENABLED = false;
 boolean OCTOPRINT_PROGRESS = true;

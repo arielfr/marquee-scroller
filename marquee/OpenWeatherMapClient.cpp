@@ -101,6 +101,8 @@ void OpenWeatherMapClient::updateWeather() {
   filter["dt"] = true;
   filter["name"] = true;
   filter["sys"]["country"] = true;
+  filter["sys"]["sunrise"] = true;
+  filter["sys"]["sunset"] = true;
   filter["main"] = true;
   filter["weather"][0]["main"] = true;
   filter["weather"][0]["id"] = true;
@@ -131,6 +133,8 @@ void OpenWeatherMapClient::updateWeather() {
   weathers[0].dt = jsonText(root["dt"]);
   weathers[0].city = jsonText(root["name"]);
   weathers[0].country = jsonText(root["sys"]["country"]);
+  weathers[0].sunrise = root["sys"]["sunrise"].as<uint32_t>();
+  weathers[0].sunset = root["sys"]["sunset"].as<uint32_t>();
   weathers[0].temp = jsonText(root["main"]["temp"]);
   weathers[0].humidity = jsonText(root["main"]["humidity"]);
   weathers[0].condition = jsonText(root["weather"][0]["main"]);
@@ -406,4 +410,12 @@ String OpenWeatherMapClient::getWeatherIcon(int index) {
     default:break; 
   }
   return W;
+}
+
+uint32_t OpenWeatherMapClient::getSunrise() {
+  return weathers[0].sunrise;
+}
+
+uint32_t OpenWeatherMapClient::getSunset() {
+  return weathers[0].sunset;
 }

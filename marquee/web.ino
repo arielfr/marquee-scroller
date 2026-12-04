@@ -17,7 +17,7 @@
 HtmlWriter html(server);
 
 // Which tab is highlighted in the top bar
-const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_NONE = 6;
+const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_DATES = 6, PAGE_NONE = 7;
 
 void registerWebRoutes() {
   server.on("/", HTTP_GET, handleHomePage);
@@ -26,6 +26,7 @@ void registerWebRoutes() {
   server.on("/configure", HTTP_GET, handleConfigure);
   server.on("/configurenews", HTTP_GET, handleNewsConfigure);
   server.on(F("/configureforecast"), HTTP_GET, handleForecastConfigure);
+  server.on(F("/configuredates"), HTTP_GET, handleDatesConfigure);
   server.on("/configureoctoprint", HTTP_GET, handleOctoprintConfigure);
   server.on("/configurewideclock", HTTP_GET, handleWideClockConfigure);
   server.on("/api/status", HTTP_GET, handleApiStatus);
@@ -34,12 +35,14 @@ void registerWebRoutes() {
   server.on("/locations", HTTP_POST, handleLocations);
   server.on("/savenews", HTTP_POST, handleSaveNews);
   server.on(F("/saveforecast"), HTTP_POST, handleSaveForecast);
+  server.on(F("/savedates"), HTTP_POST, handleSaveDates);
   server.on("/saveoctoprint", HTTP_POST, handleSaveOctoprint);
   server.on("/savewideclock", HTTP_POST, handleSaveWideClock);
 
   // Actions
   server.on("/pull", HTTP_POST, handlePull);
   server.on(F("/testalert"), HTTP_POST, handleTestAlert);
+  server.on(F("/testdate"), HTTP_POST, handleTestDate);
   server.on("/display", HTTP_POST, handleDisplay);
   server.on("/restart", HTTP_POST, handleRestart);
   server.on("/systemreset", HTTP_POST, handleSystemReset);
@@ -106,6 +109,7 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   navLink(PSTR("/"), T(T_NAV_HOME), current == PAGE_HOME);
   navLink(PSTR("/configure"), T(T_NAV_SETTINGS), current == PAGE_SETTINGS);
   navLink(PSTR("/configureforecast"), T(T_NAV_FORECAST), current == PAGE_FORECAST);
+  navLink(PSTR("/configuredates"), T(T_NAV_DATES), current == PAGE_DATES);
   navLink(PSTR("/configurenews"), T(T_NAV_NEWS), current == PAGE_NEWS);
   navLink(PSTR("/configureoctoprint"), PSTR("OctoPrint"), current == PAGE_OCTOPRINT);
   if (numberOfHorizontalDisplays >= 8) {
@@ -320,7 +324,19 @@ void handleHomePage() {
     html.e(weatherClient.getLon(0));
     html.p(PSTR(",10000m/data=!3m1!1e3\" target=_blank rel=noopener>"));
     html.p(T(T_VIEW_MAP));
-    html.p(PSTR("</a></p>"));
+    html.p(PSTR("</a></p><p class=m>"));
+    // sunrise, sunset and moon (always on the web page, whatever the display settings)
+    if (weatherClient.getSunrise() != 0) {
+      html.p(PSTR("🌅 "));
+      html.e(fillText(D_SUNRISE, timeOfDay(weatherClient.getSunrise())));
+      html.p(PSTR(" · 🌇 "));
+      html.e(fillText(D_SUNSET, timeOfDay(weatherClient.getSunset())));
+      html.p(PSTR(" · "));
+    }
+    html.s(moonEmoji(time(nullptr)));
+    html.p(PSTR(" "));
+    html.p(T(moonPhaseText(time(nullptr))));
+    html.p(PSTR("</p>"));
     if (weatherClient.getError() != "") {
       html.p(PSTR("<p class=m>"));
       html.p(T(T_ERROR_PREFIX));
@@ -465,6 +481,7 @@ void handleConfigure() {
   checkboxRow(PSTR("is24hour"), T(T_24H), IS_24HOUR);
   checkboxRow(PSTR("isPM"), T(T_PM_IND), IS_PM);
   checkboxRow(PSTR("flashseconds"), T(T_FLASH_COLON), flashOnSeconds);
+  checkboxRow(PSTR("hoursweep"), T(T_HOUR_SWEEP), HOUR_SWEEP);
   html.p(PSTR("</section>"));
 
   // Weather
@@ -494,6 +511,8 @@ void handleConfigure() {
   checkboxRow(PSTR("showhumidity"), T(T_SHOW_HUMIDITY), SHOW_HUMIDITY);
   checkboxRow(PSTR("showwind"), T(T_SHOW_WIND), SHOW_WIND);
   checkboxRow(PSTR("showpressure"), T(T_SHOW_PRESSURE), SHOW_PRESSURE);
+  checkboxRow(PSTR("showsun"), T(T_SHOW_SUN), SHOW_SUN);
+  checkboxRow(PSTR("showmoon"), T(T_SHOW_MOON), SHOW_MOON);
   html.p(PSTR("</section>"));
 
   // Display
@@ -547,6 +566,7 @@ void handleLocations() {
   LATITUDE = argText("latitude");
   LONGITUDE = argText("longitude");
   flashOnSeconds = server.hasArg("flashseconds");
+  HOUR_SWEEP = server.hasArg(F("hoursweep"));
   IS_24HOUR = server.hasArg("is24hour");
   IS_PM = server.hasArg("isPM");
   SHOW_DATE = server.hasArg("showdate");
@@ -556,6 +576,8 @@ void handleLocations() {
   SHOW_WIND = server.hasArg("showwind");
   SHOW_PRESSURE = server.hasArg("showpressure");
   SHOW_HIGHLOW = server.hasArg("showhighlow");
+  SHOW_SUN = server.hasArg(F("showsun"));
+  SHOW_MOON = server.hasArg(F("showmoon"));
   IS_METRIC = server.hasArg("metric");
   marqueeMessage = argText("marqueeMsg");
   marqueeMessage.trim();
@@ -830,13 +852,19 @@ void forecastCard() {
 // A switch row with a "Try" button that shows that alert on the display right away
 // (without leaving the page, so unsaved switches are kept).
 void alertRow(PGM_P name, PGM_P label, boolean checked, uint8_t type) {
+  tryRow(name, label, checked, PSTR("/testalert?t="), type);
+}
+
+// Switch row with a "Try" button that POSTs tryPath + n in the background (see tryScript()).
+void tryRow(PGM_P name, PGM_P label, boolean checked, PGM_P tryPath, int n) {
   html.p(PSTR("<div class=t><label for="));
   html.p(name);
   html.p(PSTR(">"));
   html.p(label);
-  html.p(PSTR("</label><button type=button class=tb onclick=\"tryAlert(this,"));
-  html.n(type);
-  html.p(PSTR(")\">"));
+  html.p(PSTR("</label><button type=button class=tb onclick=\"tryIt(this,'"));
+  html.p(tryPath);
+  html.n(n);
+  html.p(PSTR("')\">"));
   html.p(T(T_FC_TRY));
   html.p(PSTR("</button><input type=checkbox id="));
   html.p(name);
@@ -901,15 +929,111 @@ void handleForecastConfigure() {
   saveButton();
   html.p(PSTR("<section class=c><div class=k>"));
   actionButton(PSTR("/testalert"), T(T_FC_TEST), PSTR("b"), nullptr);
-  html.p(PSTR("</div></section>"
-              // "Try" buttons: POST in the background, then a check mark for a moment
-              "<script>function tryAlert(b,t){var l=b.textContent;"
-              "fetch('/testalert?t='+t,{method:'POST'}).then(function(r){"
+  html.p(PSTR("</div></section>"));
+  tryScript();
+  pageEnd();
+}
+
+// "Try" buttons: POST in the background, then a check mark for a moment.
+void tryScript() {
+  html.p(PSTR("<script>function tryIt(b,u){var l=b.textContent;"
+              "fetch(u,{method:'POST'}).then(function(r){"
               "if(r.status==409)alert('"));
   html.p(T(T_FC_TEST_OFF));  // no quotes in this text
   html.p(PSTR("');b.textContent=r.ok?'\u2713':'\u2715';"
               "setTimeout(function(){b.textContent=l},1500)})}</script>"));
+}
+
+//************************************************************
+// Special dates (celebrations.ino)
+//************************************************************
+
+void handleDatesConfigure() {
+  pageStart(TF(T_DATES_TITLE), PAGE_DATES, 0);
+  html.p(PSTR("<form method=post action=\"/savedates\"><section class=c><h2>"));
+  html.p(T(T_DATES_TITLE));
+  html.p(PSTR("</h2>"));
+  tryRow(PSTR("xmas"), T(T_DATE_XMAS), CELEBRATE_XMAS, PSTR("/testdate?d="), CEL_XMAS);
+  tryRow(PSTR("newyear"), T(T_DATE_NEW_YEAR), CELEBRATE_NEW_YEAR, PSTR("/testdate?d="), CEL_NEW_YEAR);
+  tryRow(PSTR("pi"), T(T_DATE_PI), CELEBRATE_PI, PSTR("/testdate?d="), CEL_PI);
+  tryRow(PSTR("solstice"), T(T_DATE_SOLSTICE), CELEBRATE_SOLSTICE, PSTR("/testdate?d="), CEL_SOLSTICE);
+  tryRow(PSTR("halloween"), T(T_DATE_HALLOWEEN), CELEBRATE_HALLOWEEN, PSTR("/testdate?d="), CEL_HALLOWEEN);
+  tryRow(PSTR("birthdays"), T(T_DATE_BIRTHDAYS), CELEBRATE_BIRTHDAYS, PSTR("/testdate?d="), CEL_BIRTHDAY);
+  html.p(PSTR("<p class=m>"));
+  html.p(T(T_DATES_NOTE));
+  html.p(PSTR("</p></section>"));
+
+  // Birthdays: the saved ones and empty rows up to BIRTHDAY_MAX
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_BIRTHDAYS));
+  html.p(PSTR("</h2><div class=g style=\"grid-template-columns:5.5em 1fr\">"));
+  for (int i = 0; i < BIRTHDAY_MAX; i++) {
+    String n = String(i);
+    html.p(PSTR("<label>"));
+    if (i == 0) {
+      html.p(PSTR("<span>"));
+      html.p(T(T_BDAY_DATE));
+      html.p(PSTR("</span>"));
+    }
+    html.p(PSTR("<input name=bd"));
+    html.s(n);
+    html.p(PSTR(" placeholder=\""));
+    html.p(T(T_BDAY_DATE_HINT));  // "dd/mm": a hint that can't be taken for a saved date
+    html.p(PSTR("\" maxlength=5 inputmode=numeric value=\""));
+    if (i < birthdayCount) {
+      html.s(zeroPad(birthdays[i].day) + "/" + zeroPad(birthdays[i].month));
+    }
+    html.p(PSTR("\"></label><label>"));
+    if (i == 0) {
+      html.p(PSTR("<span>"));
+      html.p(T(T_BDAY_NAME));
+      html.p(PSTR("</span>"));
+    }
+    html.p(PSTR("<input name=bn"));
+    html.s(n);
+    html.p(PSTR(" placeholder=\""));
+    html.p(T(T_BDAY_NAME));
+    html.p(PSTR("\" maxlength=20 value=\""));
+    if (i < birthdayCount) {
+      html.e(birthdays[i].name);
+    }
+    html.p(PSTR("\"></label>"));
+  }
+  html.p(PSTR("</div><p class=m>"));
+  html.p(T(T_BDAY_NOTE));
+  html.p(PSTR("</p></section>"));
+  saveButton();
+  tryScript();
   pageEnd();
+}
+
+void handleSaveDates() {
+  CELEBRATE_XMAS = server.hasArg(F("xmas"));
+  CELEBRATE_NEW_YEAR = server.hasArg(F("newyear"));
+  CELEBRATE_PI = server.hasArg(F("pi"));
+  CELEBRATE_SOLSTICE = server.hasArg(F("solstice"));
+  CELEBRATE_HALLOWEEN = server.hasArg(F("halloween"));
+  CELEBRATE_BIRTHDAYS = server.hasArg(F("birthdays"));
+  birthdayCount = 0;
+  for (int i = 0; i < BIRTHDAY_MAX; i++) {
+    String date = argText("bd" + String(i));
+    String name = argText("bn" + String(i));
+    date.trim();
+    name.trim();
+    if (date != "") {
+      addBirthday(date, name);  // (invalid dates are left out)
+    }
+  }
+  writeCityIds();
+  redirectTo(F("/configuredates?ok"));
+}
+
+// "Try": loop() plays it as soon as it can (204), or 409 when the display is off.
+void handleTestDate() {
+  if (displayOn) {
+    pendingCelebration = constrain(server.arg("d").toInt(), 0, CEL_COUNT - 1);
+  }
+  server.send(displayOn ? 204 : 409, "text/plain", "");
 }
 
 void handleSaveForecast() {

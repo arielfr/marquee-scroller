@@ -58,6 +58,8 @@ private:
     String high;
     String low;
     String timeZone;
+    uint32_t sunrise;  // UTC epoch (0 = unknown)
+    uint32_t sunset;
   } weather;
 
   weather weathers[1];  // only one location is used
@@ -100,4 +102,6 @@ public:
   String getError();
   String getWeekDay(int index, float offset);
   int getTimeZone(int index);
+  uint32_t getSunrise();  // today's, UTC epoch (0 = unknown)
+  uint32_t getSunset();
 };

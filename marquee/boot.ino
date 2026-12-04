@@ -8,8 +8,9 @@
      current time (left digits stop first).
 ***********************************************/
 
-// Waits ms milliseconds answering the web server and OTA (once they are running).
-void bootWait(unsigned long ms) {
+// Waits ms milliseconds answering the web server and OTA (once they are running). Used by
+// the start-up and by the short blocking animations of the clock (digit roll, fades).
+void serviceWait(unsigned long ms) {
   unsigned long start = millis();
   while (millis() - start < ms) {
     if (bootServicesUp) {
@@ -140,7 +141,7 @@ void bootRollToTime() {
   while (!clockIsSet() && millis() - start < 10000) {
     matrix.fillScreen(LOW);
     centerPrint((millis() / 500) % 2 ? F("-- --") : F("--:--"));
-    bootWait(50);
+    serviceWait(50);
   }
   if (!clockIsSet()) {
     return;  // the clock shows "--:--" until it syncs
@@ -175,7 +176,7 @@ void bootRollToTime() {
       matrix.drawChar(x, SLIDE - sub, rollChar(c, changes[i], j + 1), HIGH, LOW, 1);
     }
     matrix.write();
-    bootWait(FRAME_MS);
+    serviceWait(FRAME_MS);
   }
   invalidateClock();  // loop() draws the clock (PM dot, progress bar) from here on
 }

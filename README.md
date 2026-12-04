@@ -27,6 +27,18 @@ page served by the clock itself at **http://clock.local**.
   headline, a beating heart before your message, the OctoPrint head moving, a warning or
   "no WiFi" sign on errors, and a sleeping moon with "Good night" before night mode turns
   the display off.
+- **Weather values as pictures**: a thermometer filled up to the current temperature, a drop
+  filled up to the humidity and an arrow pointing where the wind blows. With the weather also
+  comes the next sunrise or sunset (OpenWeatherMap) and the moon phase drawn as it looks
+  tonight (computed, mirrored in the southern hemisphere); both can be turned off.
+- **Clock details**: digits roll like an odometer when they change, a band of light sweeps the
+  display on the hour (optional), and night mode fades the clock out and in LED by LED.
+- **Special dates** (menu → Fechas): Christmas (a tree with blinking lights and snow), New
+  Year (fireworks, "Happy 2027"), Pi Day (π drawn stroke by stroke), the solstices (summer
+  sun or winter snow, depending on the hemisphere), Halloween (pumpkin and bats) and up to 8
+  birthdays with names (a cake whose candles go out, "Happy birthday, Ana!"). At 00:00 of that
+  day and before every text all day long, with the greeting first. Each can be turned off or
+  tried from the web page.
 - **Start-up animation** that shows what the clock is doing: an LED test with the melody
   (every LED lights up, so a dead one shows), the WiFi arcs while it connects and a check
   mark, then the digits roll like an odometer into the current time once NTP answers.
