@@ -1,43 +1,68 @@
-# Marquee Scroller (Clock, Weather, News, and More)
+# Marquee Scroller
 
-## Features include:
-* Accurate Clock synced over the Internet with NTP (no API key), with a time zone selector and automatic daylight saving
-* Local Weather and conditions (refreshed every 10 - 30 minutes)
-* News Headlines from all the major sources
-* Configured through Web Interface
-* Display 3D print progress from your OctoPrint Server
-* Open web interface on the local network at http://clock.local (no login)
-* Support for OTA (loading firmware over WiFi)
-* Update firmware through web interface
-* Configurable scroll speed
-* Configurable scrolling frequency
-* Configurable number of LED panels
-* Options of different types of Clock Displays (display seconds or temperature) -- only on 8 or more display panels
-* Video: https://youtu.be/DsThufRpoiQ
-* Build Video by Chris Riley: https://youtu.be/KqBiqJT9_lE
+A WiFi LED clock built on a Wemos D1 Mini (ESP8266) and a MAX7219 dot matrix display.
+It shows the time and, every few minutes, scrolls the local weather, your own message,
+news headlines and the progress of your 3D printer. Everything is configured from a web
+page served by the clock itself at **http://clock.local**.
 
-## Required Parts:
-* Wemos D1 Mini: https://amzn.to/2qLyKJd
-* Dot Matrix Module: https://amzn.to/2HtnQlD  
+![Wiring](images/wiring.svg)
 
-Note: Using the links provided here help to support these types of projects. Thank you for the support.  
+## Features
 
-## Wiring for the Wemos D1 Mini to the Dot Matrix Display
-CLK -> D5 (SCK)  
-CS  -> D6  
-DIN -> D7 (MOSI)  
-VCC -> 5V+  
-GND -> GND-  
+- **Clock** synced over the Internet with NTP. Pick your time zone from a list of cities;
+  daylight saving changes are applied automatically. 12 or 24 hour format, optional
+  blinking colon and PM indicator.
+- **Weather** from OpenWeatherMap: city, temperature, high/low, condition, humidity, wind
+  and pressure (each item can be turned on or off). Texts are in Spanish.
+- **Custom message** of up to 60 characters added to the scrolling text.
+- **News headlines** from NewsAPI (optional).
+- **OctoPrint**: file name and progress while printing, plus a progress bar under the
+  clock (optional).
+- **Night mode**: the display turns off and on at the times you choose (the range may
+  cross midnight). Turning it on or off by hand from the web lasts until the next switch.
+- **Web interface** at http://clock.local (or the IP shown on boot) to change every setting.
+- **Firmware updates over WiFi** (OTA) or from the web page.
+- **Wide displays**: with 8 or more modules the clock can also show the temperature or
+  the seconds.
 
-![Marquee Scroller Wiring](/images/marquee_scroller_pins.png)  
+## Hardware
 
-## 3D Printed Case by David Payne:  
-Original Single Panel version: https://www.thingiverse.com/thing:2867294  
-Double Wide LED version: https://www.thingiverse.com/thing:2989552  
+| Part | Notes |
+|---|---|
+| Wemos D1 Mini (ESP8266) | Any D1 Mini clone works. USB-serial chip is a CH340. |
+| MAX7219 dot matrix, 4-in-1 (FC-16 style) | 32×8 LEDs. Chain more modules for a wider display. |
+| Passive buzzer (optional) | Plays the start-up melody and a beep when boot finishes. |
+| USB cable and 5V supply | 1A is plenty for 4 modules at low brightness; use 2A for 8+ modules at high brightness. |
 
-## Compiling and Loading to Wemos D1 (PlatformIO, recommended)
-Pre-compiled binaries are no longer committed: the firmware is always built from source.
-[PlatformIO](https://platformio.org/) pins the ESP8266 core (2.5.2), its toolchain and every library in `platformio.ini`, so builds are reproducible.
+## Wiring
+
+| Matrix (IN side) | D1 Mini | ESP8266 GPIO | Notes |
+|---|---|---|---|
+| VCC | 5V | — | Comes straight from USB |
+| GND | G | — | |
+| DIN | D7 | GPIO13 | Hardware SPI MOSI |
+| CS | D6 | GPIO12 | `pinCS` in `Settings.h` |
+| CLK | D5 | GPIO14 | Hardware SPI SCK |
+
+| Buzzer (optional) | D1 Mini |
+|---|---|
+| + | D2 (GPIO4) |
+| − | G |
+
+- Connect to the **IN** end of the matrix. To make it wider, connect the OUT pins of the
+  last module to the IN pins of the next one and set `numberOfHorizontalDisplays` in
+  `Settings.h`.
+- The buzzer must be **passive** (the firmware drives it with `tone()`).
+- The ESP8266 uses 3.3V logic and the MAX7219 runs at 5V. It works without a level
+  shifter in practice; if you see garbage on the display, shorten the wires or add a
+  74HCT125.
+- If the text is rotated or mirrored, change `ledRotation` in `Settings.h`.
+
+## Building and flashing
+
+The project uses [PlatformIO](https://platformio.org/). `platformio.ini` pins the ESP8266
+core (3.1.2) and every library, so builds are reproducible. Firmware binaries are not
+committed: build them from source.
 
 ```bash
 pio run                     # compile (output: .pio/build/d1_mini/firmware.bin)
@@ -46,81 +71,66 @@ pio run -e ota -t upload    # flash over WiFi (OTA) to clock.local
 pio device monitor          # serial monitor at 115200
 ```
 
-The compiled `.pio/build/d1_mini/firmware.bin` can also be uploaded from the web interface ("Firmware Update").
-For a double wide 8x1 display set `numberOfHorizontalDisplays = 8` in `Settings.h` before compiling.
+- On macOS and Linux the CH340 USB driver is built in. On Windows, install it from the
+  [WCH website](https://www.wch-ic.com/downloads/CH341SER_EXE.html) if the board does not show up.
+- `.pio/build/d1_mini/firmware.bin` can also be uploaded from the web interface
+  ("Firmware Update").
+- Settings are stored in the 1MB LittleFS area of the flash. Updating from firmware 2.16
+  or older migrates the old SPIFFS settings automatically on the first boot.
 
-## Compiling with Arduino IDE (alternative)
-You will need to configure Arduino IDE to work with the Wemos board and USB port and installed the required USB drivers etc.  
-* USB CH340G drivers:  https://sparks.gogo.co.nz/ch340.html
-* Enter http://arduino.esp8266.com/stable/package_esp8266com_index.json into Additional Board Manager URLs field. You can add multiple URLs, separating them with commas.  This will add support for the Wemos D1 Mini to Arduino IDE.
-* Open Boards Manager from Tools > Board menu and install esp8266 Core platform version **2.5.2**
-* Select Board:  "LOLIN(WEMOS) D1 R2 & mini"
-* Set 1M SPIFFS -- **this project requires SPIFFS for saving and reading configuration settings.**
-* Select the **Port** from the tools menu.  
+### Compile-time options (`marquee/Settings.h`)
 
-## Loading Supporting Library Files in Arduino
-Use the Arduino guide for details on how to installing and manage libraries https://www.arduino.cc/en/Guide/Libraries  
-**Packages** -- the following packages and libraries are used (download and install):  
-<ESP8266WiFi.h>  
-<ESP8266WebServer.h>  
-<WiFiManager.h> --> https://github.com/tzapu/WiFiManager  
-"FS.h"  
-<SPI.h>  
-<TimeLib.h> --> https://github.com/PaulStoffregen/Time  
-<Adafruit_GFX.h> --> https://github.com/adafruit/Adafruit-GFX-Library  
-<Max72xxPanel.h> --> https://github.com/markruys/arduino-Max72xxPanel  
-<JsonStreamingParser.h> --> https://github.com/squix78/json-streaming-parser  
+Most settings are managed from the web page. These only change when you recompile:
 
-Note ArduinoJson (version 5.13.1) is now included as a library file in version 2.7 and later.
+| Setting | Default | |
+|---|---|---|
+| `numberOfHorizontalDisplays` | 4 | Number of 8×8 modules in a row |
+| `ledRotation` | 3 | Rotation of each module (0-3) |
+| `pinCS` | D6 | Matrix CS pin |
+| `ENABLE_OTA` / `OTA_Password` | on / none | WiFi firmware updates |
+| `WEBSERVER_PORT` | 80 | Web interface port |
 
-## Initial Configuration
-Starting with version 2.0 editing the **Settings.h** file is optional.  All API Keys are managed in the Web Interface. It is not required to edit the Settings.h file before loading and running the code.  
-* Open Weather Map free API key: http://openweathermap.org/  -- this is used to get weather data.
-* Time: synced with NTP servers (pool.ntp.org). Pick your city in "Time Zone" on the Configure page; no API key is needed.
-* News API key (free): https://newsapi.org/ -- Optional if you want to get current news headlines.
-* Your OctoPrint API Key -- optional if you use the OctoPrint status.
-* Version 2.0 supports Chained 4x1 LED displays -- configure in the Settings.h file.  
+The values in `Settings.h` are only the defaults for the first boot. After that the
+settings live in the clock; use "Reset Settings" in the web page to go back to them.
 
-NOTE: The settings in the Settings.h are the default settings for the first loading. After loading you will manage changes to the settings via the Web Interface. If you want to change settings again in the settings.h, you will need to erase the file system on the Wemos or use the “Reset Settings” option in the Web Interface.  
+## First start
 
-## Web Interface
-The Marquee Scroller uses the **WiFiManager** so when it can't find the last network it was connected to 
-it will become a **AP Hotspot** -- connect to it with your phone and you can then enter your WiFi connection information.
+1. **WiFi.** If the clock can't join a known network it opens a hotspot named
+   `CLOCK-xxxxxx` and scrolls its name. Connect to it with your phone and choose your WiFi
+   network. The hotspot stays open for 3 minutes; then the clock restarts and tries again
+   (so after a power cut it reconnects on its own once the router is back).
+2. **Web page.** Once connected, the clock scrolls its version, IP address and
+   `clock.local`. Open http://clock.local in a browser.
+3. **Configure** (menu → Configure):
+   - **Time Zone**: your city.
+   - **OpenWeatherMap API key**: free at [openweathermap.org](https://openweathermap.org/).
+     Needed for the weather.
+   - **Latitude / Longitude** of your location.
+   - Which weather items to show, 12/24 hour clock, brightness, scroll speed, how often
+     to refresh the data and to scroll, and the night mode on/off times.
+4. **Optional:** News (menu → News, API key from [newsapi.org](https://newsapi.org/)) and
+   OctoPrint (menu → OctoPrint: address, port and API key of your server).
 
-After connected to your WiFi network it will display the IP addressed assigned to it. Open http://clock.local (or the IP)
-in a browser to reach the Web Interface, where you manage your API Keys.  
-The web interface and OTA updates are open to anyone on the local network: there is no user or password.  
-If the clock can't connect to WiFi, the setup hotspot stays open for 3 minutes, then the clock restarts and tries again.
+## Web interface
 
-The Clock displays the time of the Time Zone selected on the Configure page.  
+| Menu | What it does |
+|---|---|
+| Home | Current weather, OctoPrint status and news |
+| Configure | Time zone, weather, display and night mode settings |
+| News / OctoPrint | Settings for each integration |
+| Refresh Data | Downloads weather and news now |
+| Turn Display ON/OFF | Turns the display on or off until the next night mode switch |
+| Reset Settings | **Erases all settings** (API keys included) and restarts |
+| Forget WiFi | Erases the WiFi credentials and restarts into the setup hotspot |
+| Firmware Update | Upload a `firmware.bin` |
 
-<p align="center">
-  <img src="/images/2018-04-19%2006.58.05.png" width="200"/>
-  <img src="/images/2018-04-19%2006.58.15.png" width="200"/>
-  <img src="/images/2018-04-19%2006.58.32.png" width="200"/>
-  <img src="/images/2018-04-19%2006.58.58.png" width="200"/>
-</p>
+The footer shows the firmware version, the time until the next data refresh, the WiFi
+signal and the free memory.
 
-## Donation or Tip
-Please do not feel obligated, but donations and tips are warmly welcomed.  I have added the donation button at the request of a few people that wanted to contribute and show appreciation.  Thank you, and enjoy the application and project.  
+**The web interface and OTA updates have no password**: anyone on your local network can
+change the settings or install firmware. Keep the clock on a network you trust.
 
-[![paypal](https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=A82AT6FLN2MPY)
+## Credits and license
 
-Or -- you can buy me something from my Amazon Wishlist: https://www.amazon.com/hz/wishlist/ls/GINC2PHRNEY3  
-
-## Contributors
-David Payne  
-Nathan Glaus  
-Daniel Eichhorn -- Author of the TimeClient class (in older versions)  
-yanvigdev  
-nashiko-s  
-magnum129  
-
-Contributing to this software is warmly welcomed. You can do this basically by forking from master, committing modifications and then making a pulling requests against the latest DEV branch to be reviewed (follow the links above for operating guide). Detailed comments are encouraged. Adding change log and your contact into file header is encouraged. Thanks for your contribution.
-
-When considering making a code contribution, please keep in mind the following goals for the project:
-* User should not be required to edit the Settings.h file to compile and run.  This means the feature should be simple enough to manage through the web interface.
-* Changes should always support the recommended hardware (links above).
-
-![Marquee Scroller](/images/5d7f02ccbf01125cabbf246f97f2ead1_preview_featured.jpg)  
-![Marquee Parts](/images/1ffa0c835554d280258c13be5513c4fe_preview_featured.jpg)
+Based on [Marquee Scroller](https://github.com/Qrome/marquee-scroller) by David Payne
+(Qrome) and its contributors. MIT License, see [LICENSE.txt](LICENSE.txt).
