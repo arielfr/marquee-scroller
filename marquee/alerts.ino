@@ -70,7 +70,7 @@ String timeOfDay(uint32_t utc) {
   struct tm local;
   localtime_r(&t, &local);
   if (IS_24HOUR) {
-    return String(local.tm_hour) + ":" + zeroPad(local.tm_min);
+    return zeroPad(local.tm_hour) + ":" + zeroPad(local.tm_min);  // "08:00", like the clock
   }
   int h12 = local.tm_hour % 12 == 0 ? 12 : local.tm_hour % 12;
   String text = String(h12);
