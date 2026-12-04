@@ -113,19 +113,37 @@ settings live in the clock; use "Reset Settings" in the web page to go back to t
 
 ## Web interface
 
-| Menu | What it does |
-|---|---|
-| Home | Current weather, OctoPrint status and news |
-| Configure | Time zone, weather, display and night mode settings |
-| News / OctoPrint | Settings for each integration |
-| Refresh Data | Downloads weather and news now |
-| Turn Display ON/OFF | Turns the display on or off until the next night mode switch |
-| Reset Settings | **Erases all settings** (API keys included) and restarts |
-| Forget WiFi | Erases the WiFi credentials and restarts into the setup hotspot |
-| Firmware Update | Upload a `firmware.bin` |
+A light, mobile-first page served by the clock itself (Spanish texts, automatic dark mode,
+no downloads from the Internet: its small style sheet comes from the clock and is cached).
 
+| Tab / button | What it does |
+|---|---|
+| Inicio | Current weather, OctoPrint status, news and the action buttons below |
+| Ajustes | Time zone, 12/24 h, weather items, custom message, night mode, brightness, scroll speed and intervals |
+| Noticias / OctoPrint | Settings for each integration (the saved OctoPrint password is never shown) |
+| Reloj ancho | Wide clock format (only with 8 or more modules) |
+| Actualizar datos | Downloads weather and news now |
+| Apagar / Encender pantalla | Turns the display off or on until the next night mode switch |
+| Reiniciar | Restarts the clock; all settings are kept |
+| Firmware | Upload a `firmware.bin` (`/update`) |
+| Borrar ajustes | **Erases all settings** (API keys included) and restarts |
+| Olvidar WiFi | Erases the WiFi credentials and restarts into the setup hotspot |
+
+Forms and actions use POST: opening an action URL (for example `/restart`) in the browser
+just goes back home, so a link preview or a bookmark can't restart or reset the clock.
 The footer shows the firmware version, the time until the next data refresh, the WiFi
 signal and the free memory.
+
+### Status API
+
+`GET http://clock.local/api/status` returns the state of the clock as JSON, handy for
+debugging or for Home Assistant: version, uptime, reason of the last restart, free memory,
+WiFi signal, local time and time zone, display state, last weather refresh and errors of
+each service. It never includes API keys or passwords.
+
+```bash
+curl http://clock.local/api/status
+```
 
 **The web interface and OTA updates have no password**: anyone on your local network can
 change the settings or install firmware. Keep the clock on a network you trust.
