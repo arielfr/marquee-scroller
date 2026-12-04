@@ -79,7 +79,7 @@ pio device monitor          # serial monitor at 115200
 - On macOS and Linux the CH340 USB driver is built in. On Windows, install it from the
   [WCH website](https://www.wch-ic.com/downloads/CH341SER_EXE.html) if the board does not show up.
 - `.pio/build/d1_mini/firmware.bin` can also be uploaded from the web interface
-  ("Firmware Update").
+  (Inicio → Firmware, with a progress bar; settings are kept).
 - Settings are stored in the 1MB LittleFS area of the flash. Updating from firmware 2.16
   or older migrates the old SPIFFS settings automatically on the first boot.
 

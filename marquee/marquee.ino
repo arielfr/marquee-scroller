@@ -99,7 +99,6 @@ OctoPrintClient printerClient(OctoPrintApiKey, OctoPrintServer, OctoPrintPort, O
 int printerCount = 0;
 
 ESP8266WebServer server(WEBSERVER_PORT);
-ESP8266HTTPUpdateServer serverUpdater;
 
 
 

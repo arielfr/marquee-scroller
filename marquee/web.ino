@@ -44,7 +44,9 @@ void registerWebRoutes() {
 
   // Anything else (including a GET to a form or action URL) goes back home
   server.onNotFound(redirectHome);
-  serverUpdater.setup(&server, "/update");  // open: no credentials
+  // Firmware update from the browser (open: no credentials, like the rest of the page)
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
 }
 
 //************************************************************
@@ -411,7 +413,9 @@ void handleHomePage() {
   actionButton(PSTR("/pull"), T(T_REFRESH_DATA), PSTR("b p"), nullptr);
   actionButton(PSTR("/display"), T(displayOn ? T_DISPLAY_OFF_BTN : T_DISPLAY_ON_BTN), PSTR("b"), nullptr);
   actionButton(PSTR("/restart"), T(T_RESTART), PSTR("b"), T(T_RESTART_CONFIRM));
-  html.p(PSTR("<a class=b href=\"/update\">Firmware</a>"));
+  html.p(PSTR("<a class=b href=\"/update\">"));
+  html.p(T(T_FW_TITLE));
+  html.p(PSTR("</a>"));
   actionButton(PSTR("/systemreset"), T(T_RESET), PSTR("b d"), T(T_RESET_CONFIRM));
   actionButton(PSTR("/forgetwifi"), T(T_FORGET_WIFI), PSTR("b d"), T(T_FORGET_CONFIRM));
   html.p(PSTR("</div></section>"));
@@ -751,6 +755,99 @@ void handleSaveNews() {
     newsClient.update();
   }
   redirectTo("/configurenews?ok");
+}
+
+//************************************************************
+// Firmware update
+//************************************************************
+
+String updateError = "";  // "" while the upload goes well
+
+void handleUpdatePage() {
+  pageStart(TF(T_FW_TITLE), PAGE_NONE, 0);
+  html.p(PSTR("<section class=c><h1>"));
+  html.p(T(T_FW_TITLE));
+  html.p(PSTR("</h1><dl><div><dt>"));
+  html.p(T(T_FW_INSTALLED));
+  html.p(PSTR("</dt><dd>"));
+  html.s(String(VERSION));
+  html.p(PSTR("</dd></div><div><dt>"));
+  html.p(T(T_FW_SPACE));
+  html.p(PSTR("</dt><dd>"));
+  html.n(ESP.getFreeSketchSpace() / 1024);
+  html.p(PSTR(" KB</dd></div></dl><p class=m>"));
+  html.p(T(T_FW_HELP));
+  html.p(PSTR("</p><form id=fw method=post action=\"/update\" enctype=\"multipart/form-data\"><label><span>"));
+  html.p(T(T_FW_FILE));
+  html.p(PSTR("</span><input type=file name=firmware accept=\".bin,.bin.gz\" required></label>"
+              "<progress id=pg max=100 value=0 hidden></progress><p class=m id=st hidden>"));
+  html.p(T(T_FW_UPLOADING));
+  html.p(PSTR("</p><div class=sv><button class=\"b p\">"));
+  html.p(T(T_FW_BUTTON));
+  html.p(PSTR("</button></div></form></section>"
+  // Upload with a progress bar; without JavaScript the form is sent as usual.
+              "<script>document.getElementById('fw').onsubmit=function(e){"
+              "var f=this,x=new XMLHttpRequest(),p=document.getElementById('pg');"
+              "if(!f.firmware.files.length)return true;e.preventDefault();"
+              "f.querySelector('button').disabled=true;p.hidden=document.getElementById('st').hidden=false;"
+              "x.upload.onprogress=function(v){if(v.lengthComputable)p.value=v.loaded*100/v.total};"
+              "x.onload=function(){document.open();document.write(x.responseText);document.close()};"
+              "x.onerror=function(){f.onsubmit=null;f.submit()};"
+              "x.open('POST','/update');x.send(new FormData(f))}</script>"));
+  pageEnd();
+}
+
+static void setUpdateError() {
+  StreamString text;
+  Update.printError(text);
+  updateError = text;
+  updateError.trim();
+  if (updateError == "") {
+    updateError = F("error");
+  }
+}
+
+// Receives the file in pieces and writes it to the free half of the flash.
+void handleUpdateUpload() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    updateError = "";
+    Serial.println(String(F("Actualizando firmware: ")) + upload.filename);
+    if (upload.filename == "") {
+      updateError = TF(T_FW_NO_FILE);
+      return;
+    }
+    uint32_t maxSketchSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+    if (!Update.begin(maxSketchSpace, U_FLASH)) {
+      setUpdateError();
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE && updateError == "") {
+    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      setUpdateError();
+    }
+  } else if (upload.status == UPLOAD_FILE_END && updateError == "") {
+    if (!Update.end(true)) {  // true: the size is what was received
+      setUpdateError();
+    }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    Update.end();
+    updateError = F("aborted");
+  }
+  esp_yield();
+}
+
+// Called once the upload is over: shows the result and restarts on success.
+void handleUpdateDone() {
+  if (updateError == "" && !Update.isFinished()) {
+    updateError = TF(T_FW_NO_FILE);
+  }
+  if (updateError != "") {
+    messagePage(TF(T_ERROR), String(TF(T_FW_FAILED)) + updateError, 0);
+    return;
+  }
+  messagePage(TF(T_FW_DONE), TF(T_FW_DONE_TEXT), 25);
+  delay(500);
+  ESP.restart();
 }
 
 //************************************************************

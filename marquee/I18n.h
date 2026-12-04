@@ -49,6 +49,17 @@ extern uint8_t uiLang;
   X(T_AGO_MIN, "hace {} min", "{} min ago") \
   X(T_AGO_HOURS, "hace {} h", "{} h ago") \
   X(T_ACTIONS, "Acciones", "Actions") \
+  X(T_FW_TITLE, "Firmware", "") \
+  X(T_FW_INSTALLED, "Versión instalada", "Installed version") \
+  X(T_FW_SPACE, "Espacio libre", "Free space") \
+  X(T_FW_HELP, "Elegí el archivo firmware.bin (con PlatformIO queda en .pio/build/d1_mini/firmware.bin). Los ajustes se mantienen y el reloj se reinicia al terminar.", "Choose the firmware.bin file (PlatformIO leaves it in .pio/build/d1_mini/firmware.bin). Settings are kept and the clock restarts when it is done.") \
+  X(T_FW_FILE, "Archivo de firmware (.bin)", "Firmware file (.bin)") \
+  X(T_FW_BUTTON, "Actualizar firmware", "Update firmware") \
+  X(T_FW_UPLOADING, "Subiendo el firmware: no cierres esta página.", "Uploading the firmware: do not close this page.") \
+  X(T_FW_DONE, "Firmware actualizado", "Firmware updated") \
+  X(T_FW_DONE_TEXT, "El reloj se reinicia con la versión nueva. Esta página vuelve al inicio en 25 segundos.", "The clock restarts with the new version. This page goes back home in 25 seconds.") \
+  X(T_FW_FAILED, "No se pudo actualizar el firmware: ", "The firmware could not be updated: ") \
+  X(T_FW_NO_FILE, "no se eligió ningún archivo", "no file was chosen") \
   X(T_REFRESH_DATA, "Actualizar datos", "Refresh data") \
   X(T_DISPLAY_OFF_BTN, "Apagar pantalla", "Turn display off") \
   X(T_DISPLAY_ON_BTN, "Encender pantalla", "Turn display on") \
