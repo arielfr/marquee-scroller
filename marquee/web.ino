@@ -827,6 +827,24 @@ void forecastCard() {
   html.p(PSTR("</dl></section>"));
 }
 
+// A switch row with a "Try" button that shows that alert on the display right away
+// (without leaving the page, so unsaved switches are kept).
+void alertRow(PGM_P name, PGM_P label, boolean checked, uint8_t type) {
+  html.p(PSTR("<div class=t><label for="));
+  html.p(name);
+  html.p(PSTR(">"));
+  html.p(label);
+  html.p(PSTR("</label><button type=button class=tb onclick=\"tryAlert(this,"));
+  html.n(type);
+  html.p(PSTR(")\">"));
+  html.p(T(T_FC_TRY));
+  html.p(PSTR("</button><input type=checkbox id="));
+  html.p(name);
+  html.p(PSTR(" name="));
+  html.p(name);
+  html.p(checked ? PSTR(" checked></div>") : PSTR("></div>"));
+}
+
 void handleForecastConfigure() {
   pageStart(TF(T_NAV_FORECAST), PAGE_FORECAST, 0);
   if (server.hasArg("test")) {
@@ -850,10 +868,10 @@ void handleForecastConfigure() {
   html.p(PSTR("<section class=c><h2>"));
   html.p(T(T_FC_ALERTS));
   html.p(PSTR("</h2>"));
-  checkboxRow(PSTR("fcrain"), T(T_FC_RAIN), ALERT_RAIN);
-  checkboxRow(PSTR("fcstop"), T(T_FC_STOP), ALERT_RAIN_STOP);
-  checkboxRow(PSTR("fcstorm"), T(T_FC_STORM), ALERT_STORM);
-  checkboxRow(PSTR("fcwind"), T(T_FC_WIND), ALERT_WIND);
+  alertRow(PSTR("fcrain"), T(T_FC_RAIN), ALERT_RAIN, AL_RAIN);
+  alertRow(PSTR("fcstop"), T(T_FC_STOP), ALERT_RAIN_STOP, AL_STOP);
+  alertRow(PSTR("fcstorm"), T(T_FC_STORM), ALERT_STORM, AL_STORM);
+  alertRow(PSTR("fcwind"), T(T_FC_WIND), ALERT_WIND, AL_WIND);
   html.p(PSTR("<label><span>"));
   html.p(T(T_FC_WIND_FROM));
   html.p(PSTR("</span><select name=fcwindkmh>"));
@@ -862,8 +880,8 @@ void handleForecastConfigure() {
     option(String(kmh), windText(kmh), ALERT_WIND_KMH == kmh);
   }
   html.p(PSTR("</select></label>"));
-  checkboxRow(PSTR("fcfrost"), T(T_FC_FROST), ALERT_FROST);
-  checkboxRow(PSTR("fcchange"), T(T_FC_CHANGE), ALERT_CHANGE);
+  alertRow(PSTR("fcfrost"), T(T_FC_FROST), ALERT_FROST, AL_FROST);
+  alertRow(PSTR("fcchange"), T(T_FC_CHANGE), ALERT_CHANGE, AL_CHANGE);
   html.p(PSTR("</section>"));
 
   html.p(PSTR("<section class=c><h2>"));
@@ -883,7 +901,14 @@ void handleForecastConfigure() {
   saveButton();
   html.p(PSTR("<section class=c><div class=k>"));
   actionButton(PSTR("/testalert"), T(T_FC_TEST), PSTR("b"), nullptr);
-  html.p(PSTR("</div></section>"));
+  html.p(PSTR("</div></section>"
+              // "Try" buttons: POST in the background, then a check mark for a moment
+              "<script>function tryAlert(b,t){var l=b.textContent;"
+              "fetch('/testalert?t='+t,{method:'POST'}).then(function(r){"
+              "if(r.status==409)alert('"));
+  html.p(T(T_FC_TEST_OFF));  // no quotes in this text
+  html.p(PSTR("');b.textContent=r.ok?'\u2713':'\u2715';"
+              "setTimeout(function(){b.textContent=l},1500)})}</script>"));
   pageEnd();
 }
 
@@ -909,11 +934,18 @@ void handleSaveForecast() {
 }
 
 // "Try an alert": the beep, flash, animation and text of a new rain alert, right now.
+// "Try the alerts" (form, back to the page) or one "Try" button (?t=type, from JavaScript:
+// 204 when shown, 409 when the display is off).
 void handleTestAlert() {
+  boolean one = server.hasArg("t");
   if (displayOn) {
-    showTestAlert();
+    showTestAlert(one ? constrain(server.arg("t").toInt(), 0, AL_COUNT - 1) : -1);
   }
-  redirectTo(F("/configureforecast?test"));
+  if (one) {
+    server.send(displayOn ? 204 : 409, "text/plain", "");
+  } else {
+    redirectTo(F("/configureforecast?test"));
+  }
 }
 
 //************************************************************

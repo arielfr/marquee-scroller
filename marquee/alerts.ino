@@ -392,16 +392,30 @@ boolean isIconCell(char c) {
 // Web: test button
 //************************************************************
 
-// Shows one made-up alert of each kind, with the beep of a new alert.
-void showTestAlert() {
+// Made-up text of an alert type (AL_xx), with its icon; the temperature change shows both ways.
+String testAlertText(uint8_t type) {
+  switch (type) {
+    case AL_RAIN: return iconChar(ICON_RAIN) + " " + fillText(D_FC_RAIN, durationText(1800)) + F("   ");
+    case AL_STOP: return iconChar(ICON_SUN) + " " + fillText(D_FC_STOP, durationText(2700)) + F("   ");
+    case AL_STORM: return iconChar(ICON_STORM) + " " + fillText(D_FC_STORM_IN, durationText(5400)) + F("   ");
+    case AL_WIND: return iconChar(ICON_WIND) + " " + fillText(D_FC_WIND, windText(70)) + F("   ");
+    case AL_FROST: return iconChar(ICON_SNOW) + " " + fillText(D_FC_FROST, temperatureText(1)) + F("   ");
+    case AL_CHANGE:
+      return iconChar(ICON_COLDER) + " " + fillText(D_FC_COLDER, temperatureDiffText(-8)) + F("   ") +
+             iconChar(ICON_WARMER) + " " + fillText(D_FC_WARMER, temperatureDiffText(7)) + F("   ");
+  }
+  return "";
+}
+
+// Shows a made-up alert of the given type (AL_xx), or of every type (-1), with the beep of
+// a new alert. Whatever was scrolling is replaced.
+void showTestAlert(int type) {
   String msg = F(" ");
-  msg += iconChar(ICON_RAIN) + " " + fillText(D_FC_RAIN, durationText(1800)) + F("   ");
-  msg += iconChar(ICON_SUN) + " " + fillText(D_FC_STOP, durationText(2700)) + F("   ");
-  msg += iconChar(ICON_STORM) + " " + fillText(D_FC_STORM_IN, durationText(5400)) + F("   ");
-  msg += iconChar(ICON_WIND) + " " + fillText(D_FC_WIND, windText(70)) + F("   ");
-  msg += iconChar(ICON_SNOW) + " " + fillText(D_FC_FROST, temperatureText(1)) + F("   ");
-  msg += iconChar(ICON_COLDER) + " " + fillText(D_FC_COLDER, temperatureDiffText(-8)) + F("   ");
-  msg += iconChar(ICON_WARMER) + " " + fillText(D_FC_WARMER, temperatureDiffText(7)) + F("   ");
+  for (int t = 0; t < AL_COUNT; t++) {
+    if (type < 0 || type == t) {
+      msg += testAlertText(t);
+    }
+  }
   if (ALERT_BEEP) {
     alertBeep();
   }

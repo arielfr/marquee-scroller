@@ -129,7 +129,8 @@ extern uint8_t uiLang;
   X(T_FC_NOTICE, "Aviso de alerta nueva", "New alert notice") \
   X(T_FC_BEEP, "Bip con cada alerta nueva", "Beep on each new alert") \
   X(T_FC_NOTICE_NOTE, "El bip suena solo la primera vez que aparece cada alerta; después se sigue mostrando en silencio en cada pasada del texto.", "The beep only sounds the first time each alert shows up; after that it keeps showing quietly on every text scroll.") \
-  X(T_FC_TEST, "Probar las alertas", "Try the alerts") \
+  X(T_FC_TEST, "Probar todas las alertas", "Try all the alerts") \
+  X(T_FC_TRY, "Probar", "Try") \
   X(T_FC_TEST_SENT, "Alertas de prueba en la pantalla.", "Test alerts on the display.") \
   X(T_FC_TEST_OFF, "La pantalla está apagada: encendela para probar.", "The display is off: turn it on to try.") \
   X(T_FC_NOTE, "Datos de Open-Meteo (sin API key) para la latitud y longitud de Ajustes. Se descargan junto con el clima.", "Data from Open-Meteo (no API key) for the latitude and longitude in Settings. Downloaded together with the weather.") \
