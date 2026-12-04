@@ -24,6 +24,25 @@ extern uint8_t uiLang;
   X(T_NAV_WIDE, "Reloj ancho", "Wide clock") \
   X(T_NAV_FORECAST, "Pronóstico", "Forecast") \
   X(T_NAV_DATES, "Fechas", "Dates") \
+  /* football page (web.ino) */ \
+  X(T_NAV_FOOTBALL, "Fútbol", "Football") \
+  X(T_FB_ENABLE, "Fútbol en la pantalla", "Football on the display") \
+  X(T_FB_NOTE, "Datos de ESPN (API no oficial, sin API key). Si un día deja de funcionar, el reloj simplemente no muestra nada nuevo.", "Data from ESPN (unofficial API, no API key). If it stops working some day, the clock simply shows nothing new.") \
+  X(T_FB_TEAM, "Equipo", "Team") \
+  X(T_FB_LEAGUE, "Liga", "League") \
+  X(T_FB_PICK, "Elegí un equipo", "Choose a team") \
+  X(T_FB_TEAM_NOTE, "Se siguen todos sus partidos: liga, copas y amistosos.", "All its matches are followed: league, cups and friendlies.") \
+  X(T_FB_TEAMS_FAILED, "No se pudo descargar la lista de equipos: ", "The list of teams could not be downloaded: ") \
+  X(T_FB_EVENTS, "Avisos del partido", "Match events") \
+  X(T_FB_KICKOFF, "Inicio", "Kick-off") \
+  X(T_FB_HALFTIME, "Entretiempo, con el resultado", "Half time, with the score") \
+  X(T_FB_FINAL, "Final, con animación si gana", "Full time, with an animation when the team wins") \
+  X(T_FB_GOALS, "Goles", "Goals") \
+  X(T_FB_BEEP, "Pitido en cada aviso", "Beep on each event") \
+  X(T_FB_SCROLL, "En el texto", "In the scrolling text") \
+  X(T_FB_NEXT, "Próximos partidos (hoy y mañana)", "Next matches (today and tomorrow)") \
+  X(T_FB_RESULT, "Resultado del partido de hoy, el resto del día", "Today's result, for the rest of the day") \
+  X(T_FB_NO_TEAM, "Todavía no elegiste un equipo: elegilo en ", "No team chosen yet: choose one in ") \
   X(T_DATES_TITLE, "Fechas especiales", "Special dates") \
   X(T_DATE_XMAS, "Navidad (25 de diciembre): árbol con luces y nieve", "Christmas (December 25): tree with lights and snow") \
   X(T_DATE_NEW_YEAR, "Año Nuevo (1 de enero): fuegos artificiales", "New Year (January 1): fireworks") \

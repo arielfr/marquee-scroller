@@ -11,13 +11,15 @@
 #include "HtmlWriter.h"
 #include "WebStyle.h"
 #include "I18n.h"
+#include "FootballClient.h"
 
 #define REPO_URL "https://github.com/arielfr/marquee-scroller"
 
 HtmlWriter html(server);
+extern FootballClient footballClient;  // football.ino
 
 // Which tab is highlighted in the top bar
-const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_DATES = 6, PAGE_NONE = 7;
+const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_DATES = 6, PAGE_NONE = 7, PAGE_FOOTBALL = 8;
 
 void registerWebRoutes() {
   server.on("/", HTTP_GET, handleHomePage);
@@ -27,6 +29,7 @@ void registerWebRoutes() {
   server.on("/configurenews", HTTP_GET, handleNewsConfigure);
   server.on(F("/configureforecast"), HTTP_GET, handleForecastConfigure);
   server.on(F("/configuredates"), HTTP_GET, handleDatesConfigure);
+  server.on(F("/configurefootball"), HTTP_GET, handleFootballConfigure);
   server.on("/configureoctoprint", HTTP_GET, handleOctoprintConfigure);
   server.on("/configurewideclock", HTTP_GET, handleWideClockConfigure);
   server.on("/api/status", HTTP_GET, handleApiStatus);
@@ -36,6 +39,7 @@ void registerWebRoutes() {
   server.on("/savenews", HTTP_POST, handleSaveNews);
   server.on(F("/saveforecast"), HTTP_POST, handleSaveForecast);
   server.on(F("/savedates"), HTTP_POST, handleSaveDates);
+  server.on(F("/savefootball"), HTTP_POST, handleSaveFootball);
   server.on("/saveoctoprint", HTTP_POST, handleSaveOctoprint);
   server.on("/savewideclock", HTTP_POST, handleSaveWideClock);
 
@@ -43,6 +47,7 @@ void registerWebRoutes() {
   server.on("/pull", HTTP_POST, handlePull);
   server.on(F("/testalert"), HTTP_POST, handleTestAlert);
   server.on(F("/testdate"), HTTP_POST, handleTestDate);
+  server.on(F("/testfootball"), HTTP_POST, handleTestFootball);
   server.on("/display", HTTP_POST, handleDisplay);
   server.on("/restart", HTTP_POST, handleRestart);
   server.on("/systemreset", HTTP_POST, handleSystemReset);
@@ -110,6 +115,7 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   navLink(PSTR("/configure"), T(T_NAV_SETTINGS), current == PAGE_SETTINGS);
   navLink(PSTR("/configureforecast"), T(T_NAV_FORECAST), current == PAGE_FORECAST);
   navLink(PSTR("/configuredates"), T(T_NAV_DATES), current == PAGE_DATES);
+  navLink(PSTR("/configurefootball"), T(T_NAV_FOOTBALL), current == PAGE_FOOTBALL);
   navLink(PSTR("/configurenews"), T(T_NAV_NEWS), current == PAGE_NEWS);
   navLink(PSTR("/configureoctoprint"), PSTR("OctoPrint"), current == PAGE_OCTOPRINT);
   if (numberOfHorizontalDisplays >= 8) {
@@ -348,6 +354,10 @@ void handleHomePage() {
 
   if (FORECAST_ENABLED) {
     forecastCard();
+  }
+
+  if (FOOTBALL_ENABLED) {
+    footballCard();
   }
 
   // OctoPrint
@@ -1065,6 +1075,233 @@ void handleTestAlert() {
 }
 
 //************************************************************
+// Football (football.ino, FootballClient)
+//************************************************************
+
+// Home page card: the team and what football.ino has to say about it (one line each).
+void footballCard() {
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_NAV_FOOTBALL));
+  if (FOOTBALL_TEAM_ID != 0 && FOOTBALL_TEAM_NAME != "") {
+    html.p(PSTR(" · "));
+    html.e(FOOTBALL_TEAM_NAME);
+  }
+  html.p(PSTR("</h2>"));
+  if (FOOTBALL_TEAM_ID == 0) {
+    html.p(PSTR("<p>"));
+    html.p(T(T_FB_NO_TEAM));
+    html.p(PSTR("<a href=\"/configurefootball\">"));
+    html.p(T(T_NAV_FOOTBALL));
+    html.p(PSTR("</a>.</p></section>"));
+    return;
+  }
+  String summary = footballWebSummary();
+  if (summary.length() > 0) {
+    html.p(PSTR("<ol>"));
+    int start = 0;
+    while (start < (int)summary.length()) {
+      int end = summary.indexOf('\n', start);
+      if (end < 0) {
+        end = summary.length();
+      }
+      if (end > start) {
+        html.p(PSTR("<li>"));
+        html.e(summary.substring(start, end));
+        html.p(PSTR("</li>"));
+      }
+      start = end + 1;
+    }
+    html.p(PSTR("</ol>"));
+  }
+  html.p(PSTR("</section>"));
+}
+
+// Next "slug|name" line of FB_LEAGUES (the leagues of the team picker).
+bool nextFootballLeague(size_t& pos, char* slug, size_t slugSize, char* name, size_t nameSize) {
+  char* fields[2] = {slug, name};
+  const size_t sizes[2] = {slugSize, nameSize};
+  return nextRecord(FB_LEAGUES, pos, fields, sizes, 2);
+}
+
+// Only the leagues of the list are accepted (the slug also ends up in an ESPN URL).
+bool footballLeagueKnown(const String& league) {
+  char slug[FB_LEAGUE_MAX], name[2];
+  size_t pos = 0;
+  while (nextFootballLeague(pos, slug, sizeof(slug), name, sizeof(name))) {
+    if (league == slug) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// listTeams() hands the teams over one by one while it reads ESPN's answer: each one goes
+// straight to the browser as an <option>, so the list never sits in RAM.
+struct TeamOptions {
+  uint32_t selected;   // FOOTBALL_TEAM_ID
+  bool found;          // the selected team was in the list
+};
+
+void writeTeamOption(uint32_t id, const char* name, void* context) {
+  TeamOptions* options = (TeamOptions*)context;
+  boolean selected = id == options->selected;
+  if (selected) {
+    options->found = true;
+  }
+  option(String(id), name, selected);
+}
+
+// GET /configurefootball[?league=slug]: the league <select> reloads the page with the teams
+// of the league chosen (other unsaved changes are lost: choosing the team comes first).
+void handleFootballConfigure() {
+  String league = argText(F("league"));
+  if (!footballLeagueKnown(league)) {
+    league = FOOTBALL_LEAGUE;
+  }
+  pageStart(TF(T_NAV_FOOTBALL), PAGE_FOOTBALL, 0);
+  html.p(PSTR("<form id=ff method=post action=\"/savefootball\"><section class=c><h2>"));
+  html.p(T(T_NAV_FOOTBALL));
+  html.p(PSTR("</h2>"));
+  // The other sections fade out while the main switch is off (they keep their values).
+  html.p(PSTR("<label class=t><span>"));
+  html.p(T(T_FB_ENABLE));
+  html.p(PSTR("</span><input type=checkbox name=fbon onchange=\"document.getElementById('fx').style.opacity=this.checked?1:.45\""));
+  html.p(FOOTBALL_ENABLED ? PSTR(" checked></label>") : PSTR("></label>"));
+  html.p(PSTR("<p class=m>"));
+  html.p(T(T_FB_NOTE));
+  html.p(PSTR("</p></section><div id=fx"));
+  html.p(FOOTBALL_ENABLED ? PSTR(">") : PSTR(" style=opacity:.45>"));
+
+  // Team: the league, then the teams of that league, from ESPN
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_FB_TEAM));
+  html.p(PSTR("</h2><label><span>"));
+  html.p(T(T_FB_LEAGUE));
+  html.p(PSTR("</span><select name=league onchange=\"location='/configurefootball?league='+this.value\">"));
+  {
+    char slug[FB_LEAGUE_MAX], name[FB_LEAGUE_NAME_MAX];
+    size_t pos = 0;
+    while (nextFootballLeague(pos, slug, sizeof(slug), name, sizeof(name))) {
+      option(slug, name, league == slug);
+    }
+  }
+  html.p(PSTR("</select></label><label><span>"));
+  html.p(T(T_FB_TEAM));
+  html.p(PSTR("</span><select name=team>"));
+  option("", TF(T_FB_PICK), FOOTBALL_TEAM_ID == 0);
+  TeamOptions options = {FOOTBALL_TEAM_ID, false};
+  bool listed = footballClient.listTeams(league, writeTeamOption, &options);
+  // The saved team stays choosable when ESPN did not answer (or no longer lists it in its
+  // league), so saving the page never drops it by accident.
+  if (FOOTBALL_TEAM_ID != 0 && !options.found && (!listed || league == FOOTBALL_LEAGUE)) {
+    option(String(FOOTBALL_TEAM_ID), FOOTBALL_TEAM_NAME != "" ? FOOTBALL_TEAM_NAME : String(FOOTBALL_TEAM_ID), true);
+  }
+  html.p(PSTR("</select></label>"));
+  if (!listed) {
+    html.p(PSTR("<p class=d>"));
+    html.p(T(T_FB_TEAMS_FAILED));
+    html.e(footballClient.getError());
+    html.p(PSTR("</p>"));
+  }
+  // The name of the team is saved with its id: the script below copies the text of the
+  // chosen <option> here when the form is sent.
+  html.p(PSTR("<input type=hidden name=teamname value=\""));
+  html.e(FOOTBALL_TEAM_NAME);
+  html.p(PSTR("\"><p class=m>"));
+  html.p(T(T_FB_TEAM_NOTE));
+  html.p(PSTR("</p></section>"));
+
+  // Match events, each with a "Try" button (requestFootballTry: 0 kick-off, 1 half time,
+  // 2 goal, 3 final won, 4 next match)
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_FB_EVENTS));
+  html.p(PSTR("</h2>"));
+  tryRow(PSTR("fbkick"), T(T_FB_KICKOFF), FOOTBALL_KICKOFF, PSTR("/testfootball?n="), 0);
+  tryRow(PSTR("fbhalf"), T(T_FB_HALFTIME), FOOTBALL_HALFTIME, PSTR("/testfootball?n="), 1);
+  tryRow(PSTR("fbfinal"), T(T_FB_FINAL), FOOTBALL_FINAL, PSTR("/testfootball?n="), 3);
+  tryRow(PSTR("fbgoals"), T(T_FB_GOALS), FOOTBALL_GOALS, PSTR("/testfootball?n="), 2);
+  checkboxRow(PSTR("fbbeep"), T(T_FB_BEEP), FOOTBALL_BEEP);
+  html.p(PSTR("</section>"));
+
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_FB_SCROLL));
+  html.p(PSTR("</h2>"));
+  tryRow(PSTR("fbnext"), T(T_FB_NEXT), FOOTBALL_NEXT, PSTR("/testfootball?n="), 4);
+  checkboxRow(PSTR("fbresult"), T(T_FB_RESULT), FOOTBALL_RESULT);
+  html.p(PSTR("</section></div>"));
+  saveButton();
+  html.p(PSTR("<script>document.getElementById('ff').onsubmit=function(){"
+              "var s=this.team;this.teamname.value=s.value?s.options[s.selectedIndex].text:''}</script>"));
+  tryScript();
+  pageEnd();
+}
+
+// Keeps at most maxBytes of a UTF-8 text, cut before a character (never inside one).
+void cutUtf8(String& text, unsigned int maxBytes) {
+  if (text.length() <= maxBytes) {
+    return;
+  }
+  unsigned int end = maxBytes;
+  while (end > 0 && ((uint8_t)text.charAt(end) & 0xC0) == 0x80) {
+    end--;
+  }
+  text.remove(end);
+}
+
+void handleSaveFootball() {
+  FOOTBALL_ENABLED = server.hasArg(F("fbon"));
+  String league = argText(F("league"));
+  if (footballLeagueKnown(league)) {
+    FOOTBALL_LEAGUE = league;  // anything else keeps the saved one
+  }
+  String team = argText(F("team"));
+  team.trim();
+  bool digits = team.length() <= 9;  // ESPN ids are short; 9 digits always fit in 32 bits
+  for (unsigned int i = 0; i < team.length(); i++) {
+    if (!isDigit(team.charAt(i))) {
+      digits = false;
+    }
+  }
+  if (digits) {  // (anything else keeps the saved team)
+    uint32_t id = strtoul(team.c_str(), nullptr, 10);  // "" -> 0: no team
+    String name = argText(F("teamname"));
+    name.trim();
+    cutUtf8(name, 48);
+    if (id == 0) {
+      name = "";
+    } else if (name == "" && id == FOOTBALL_TEAM_ID) {
+      name = FOOTBALL_TEAM_NAME;  // (sent without JavaScript: same team, same name)
+    }
+    FOOTBALL_TEAM_ID = id;
+    FOOTBALL_TEAM_NAME = name;
+  }
+  FOOTBALL_KICKOFF = server.hasArg(F("fbkick"));
+  FOOTBALL_HALFTIME = server.hasArg(F("fbhalf"));
+  FOOTBALL_FINAL = server.hasArg(F("fbfinal"));
+  FOOTBALL_GOALS = server.hasArg(F("fbgoals"));
+  FOOTBALL_NEXT = server.hasArg(F("fbnext"));
+  FOOTBALL_RESULT = server.hasArg(F("fbresult"));
+  FOOTBALL_BEEP = server.hasArg(F("fbbeep"));
+  writeCityIds();
+  footballSettingsChanged();
+  redirectTo(F("/configurefootball?ok"));
+}
+
+// "Try" buttons (?n= 0 kick-off, 1 half time, 2 goal, 3 final won, 4 next match): loop()
+// plays it as soon as it can (204), or 409 when the display is off.
+void handleTestFootball() {
+  String which = server.arg("n");
+  if (which.length() != 1 || which.charAt(0) < '0' || which.charAt(0) > '4') {
+    server.send(400, "text/plain", "");
+    return;
+  }
+  if (displayOn) {
+    requestFootballTry(which.charAt(0) - '0');
+  }
+  server.send(displayOn ? 204 : 409, "text/plain", "");
+}
+
+//************************************************************
 // Firmware update
 //************************************************************
 
@@ -1392,6 +1629,9 @@ void handleApiStatus() {
     slot["end"] = forecastClient.slotTime(i);
     slot["mm"] = forecastClient.slotRain(i);
   }
+
+  JsonObject fb = doc["football"].to<JsonObject>();
+  footballStatusJson(fb);
 
   JsonObject octoprint = doc["octoprint"].to<JsonObject>();
   octoprint["enabled"] = OCTOPRINT_ENABLED;
