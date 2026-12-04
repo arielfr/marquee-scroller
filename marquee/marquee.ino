@@ -302,7 +302,7 @@ void setup() {
     // Print the IP address
     String webAddress = "http://" + WiFi.localIP().toString() + ":" + String(WEBSERVER_PORT) + "/";
     Serial.println("Use this URL : " + webAddress);
-    scrollMessage(" v" + String(VERSION) + "  IP: " + WiFi.localIP().toString() + "  ");
+    scrollMessage(" v" + String(VERSION) + "  IP: " + WiFi.localIP().toString() + "  " + String(MDNS_NAME) + ".local  ");
   } else {
     Serial.println("La interfaz Web esta desactivada");
     scrollMessage("La interfaz Web esta desactivada");
