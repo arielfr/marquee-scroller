@@ -26,7 +26,5 @@ void writeTimeZoneOptions(const String& selectedId, void (*emit)(const String&))
 String timeZoneLabel(const String& id);
 
 // Spanish names used on the display and the web page.
-String dayName();
-String monthName();
 String amPm();
 String zeroPad(int number);

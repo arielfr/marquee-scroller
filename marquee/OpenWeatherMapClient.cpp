@@ -23,6 +23,7 @@ SOFTWARE.
 
 #include "OpenWeatherMapClient.h"
 #include "math.h"
+#include "I18n.h"
 
 OpenWeatherMapClient::OpenWeatherMapClient(String ApiKey, String latitude, String longitude, int cityCount, boolean isMetric, String lang) {
   myApiKey = ApiKey;
@@ -59,7 +60,7 @@ void OpenWeatherMapClient::updateWeather() {
   else {
     Serial.println(F("connection for weather data failed")); //error message if no client connect
     Serial.println();
-    weathers[0].error = "Connection for weather data failed";
+    weathers[0].error = TF(D_E_WEATHER_CONN);
     return;
   }
 
@@ -67,7 +68,7 @@ void OpenWeatherMapClient::updateWeather() {
   while(weatherClient.connected() && !weatherClient.available()) { //waits for data
     if (millis() - waitStart > HTTP_TIMEOUT_MS) {
       weatherClient.stop();
-      weathers[0].error = "Weather server timeout";
+      weathers[0].error = TF(D_E_WEATHER_TIMEOUT);
       Serial.println(weathers[0].error);
       return;
     }
@@ -83,7 +84,7 @@ void OpenWeatherMapClient::updateWeather() {
   if (strcmp(status, "HTTP/1.1 200 OK") != 0) {
     Serial.print(F("Unexpected response: "));
     Serial.println(status);
-    weathers[0].error = "Weather Data Error: " + String(status);
+    weathers[0].error = String(TF(D_E_WEATHER_DATA)) + status;
     return;
   }
 
@@ -113,7 +114,7 @@ void OpenWeatherMapClient::updateWeather() {
   weatherClient.stop(); //stop client
   if (parseError) {
     Serial.println(String(F("Weather Data Parsing failed: ")) + String(parseError.c_str()));
-    weathers[0].error = "Weather Data Parsing failed!";
+    weathers[0].error = TF(D_E_WEATHER_PARSE);
     return;
   }
 
@@ -246,8 +247,13 @@ String OpenWeatherMapClient::getDirectionRounded(int index)
 String OpenWeatherMapClient::getDirectionText(int index) {
   int num = getDirectionRounded(index).toInt();
   int val = floor((num / 22.5) + 0.5);
-  String arr[] = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"};
-  return arr[(val % 16)];
+  // 16 points packed in flash, 4 bytes each; Spanish "O" (oeste) becomes "W" in English.
+  static const char POINTS[] PROGMEM = "N\0\0\0NNE\0NE\0\0ENE\0E\0\0\0ESE\0SE\0\0SSE\0S\0\0\0SSO\0SO\0\0OSO\0O\0\0\0ONO\0NO\0\0NNO";
+  String text = FPSTR(POINTS + 4 * (val % 16));
+  if (uiLang == LANG_EN) {
+    text.replace('O', 'W');
+  }
+  return text;
 }
 
 String OpenWeatherMapClient::getWindRounded(int index) {

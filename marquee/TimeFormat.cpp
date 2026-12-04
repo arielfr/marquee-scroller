@@ -1,5 +1,6 @@
 #include "TimeFormat.h"
 #include <time.h>
+#include "I18n.h"
 
 namespace {
 
@@ -68,6 +69,56 @@ const TimeZoneOption TIME_ZONES[] PROGMEM = {
   {"tonga",        "+13:00", "Tonga",                                          "TOT-13"},
   {"kiritimati",   "+14:00", "Kiritimati",                                     "LINT-14"},
 };
+// English labels, same order as TIME_ZONES, packed and NUL separated.
+const char TZ_LABELS_EN[] PROGMEM =
+  "Baker Island\0"
+  "Pago Pago, American Samoa\0"
+  "Hawaii\0"
+  "Marquesas Islands\0"
+  "Alaska\0"
+  "Los Angeles, Vancouver, Tijuana\0"
+  "Denver, Edmonton\0"
+  "Phoenix (Arizona)\0"
+  "Chicago, Winnipeg\0"
+  "Mexico City, Guatemala, San José\0"
+  "New York, Toronto, Miami\0"
+  "Bogotá, Lima, Quito, Panama\0"
+  "Halifax\0"
+  "Caracas, La Paz, Manaus, Santo Domingo\0"
+  "Santiago (Chile)\0"
+  "Newfoundland\0"
+  "Montevideo, Buenos Aires, São Paulo, Asunción\0"
+  "Fernando de Noronha\0"
+  "Azores\0"
+  "Cape Verde\0"
+  "UTC, Reykjavik\0"
+  "London, Lisbon, Dublin\0"
+  "Madrid, Paris, Berlin, Rome\0"
+  "Lagos, Kinshasa\0"
+  "Athens, Helsinki, Kyiv\0"
+  "Johannesburg, Harare\0"
+  "Moscow, Istanbul, Riyadh\0"
+  "Tehran\0"
+  "Dubai, Baku\0"
+  "Kabul\0"
+  "Karachi, Tashkent\0"
+  "India\0"
+  "Kathmandu\0"
+  "Dhaka\0"
+  "Yangon\0"
+  "Bangkok, Jakarta, Hanoi\0"
+  "Beijing, Hong Kong, Singapore, Perth\0"
+  "Tokyo, Seoul\0"
+  "Darwin\0"
+  "Adelaide\0"
+  "Brisbane\0"
+  "Sydney, Melbourne\0"
+  "Solomon Islands, New Caledonia\0"
+  "Fiji\0"
+  "Auckland\0"
+  "Tonga\0"
+  "Kiritimati\0";
+
 const int TIME_ZONE_COUNT = sizeof(TIME_ZONES) / sizeof(TIME_ZONES[0]);
 
 // Copies the zone with this id out of flash. Returns false if it doesn't exist.
@@ -150,7 +201,13 @@ void writeTimeZoneOptions(const String& selectedId, void (*emit)(const String&))
       options += " selected";
     }
     options += ">";
-    options += zone.label;
+    if (uiLang == LANG_EN) {
+      PGM_P label = TZ_LABELS_EN;
+      for (int k = 0; k < i; k++) label += strlen_P(label) + 1;
+      options += FPSTR(label);
+    } else {
+      options += zone.label;
+    }
     options += " (UTC";
     options += zone.utc;
     options += ")</option>";
@@ -170,18 +227,6 @@ String timeZoneLabel(const String& id) {
     loadZone(DEFAULT_TIME_ZONE, zone);
   }
   return String(zone.label);
-}
-
-String dayName() {
-  static const char* const DAYS[] = {"Domingo", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"};
-  int day = weekday();
-  return (day >= 1 && day <= 7) ? String(DAYS[day - 1]) : String("");
-}
-
-String monthName() {
-  static const char* const MONTHS[] = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
-  int m = month();
-  return (m >= 1 && m <= 12) ? String(MONTHS[m - 1]) : String("");
 }
 
 String amPm() {
