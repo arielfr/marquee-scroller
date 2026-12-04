@@ -23,7 +23,9 @@ SOFTWARE.
 
 #pragma once
 #include <ESP8266WiFi.h>
-#include "libs/ArduinoJson/ArduinoJson.h"
+#include "NetTimeouts.h"
+#include <ArduinoJson.h>
+#include "JsonText.h"
 
 class OpenWeatherMapClient {
 
@@ -58,7 +60,7 @@ private:
     String timeZone;
   } weather;
 
-  weather weathers[5];
+  weather weathers[1];  // only one location is used
 
   String roundValue(String value);
   

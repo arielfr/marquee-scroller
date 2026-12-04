@@ -23,32 +23,26 @@ SOFTWARE.
 
 #pragma once
 #include <ESP8266WiFi.h>
-#include "libs/ArduinoJson/ArduinoJson.h"
+#include "NetTimeouts.h"
+#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <base64.h>
 
 class OctoPrintClient {
 
 private:
-  char myServer[100];
+  char myServer[64];
   int myPort = 80;
   String myApiKey = "";
   String encodedAuth = "";
 
   void resetPrintData();
   boolean validate();
-  
-  String result;
+
 
   typedef struct {
-    String averagePrintTime;
-    String estimatedPrintTime;
     String fileName;
-    String fileSize;
-    String lastPrintTime;
     String progressCompletion;
-    String progressFilepos;
-    String progressPrintTime;
-    String progressPrintTimeLeft;
     String state;
     String error;
   } PrinterStruct;
@@ -61,15 +55,8 @@ public:
   void getPrinterJobResults();
   void updateOctoPrintClient(String ApiKey, String server, int port, String user, String pass);
 
-  String getAveragePrintTime();
-  String getEstimatedPrintTime();
   String getFileName();
-  String getFileSize();
-  String getLastPrintTime();
   String getProgressCompletion();
-  String getProgressFilepos();
-  String getProgressPrintTime();
-  String getProgressPrintTimeLeft();
   String getState();
   boolean isPrinting();
   boolean isOperational();

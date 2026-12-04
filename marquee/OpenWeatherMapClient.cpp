@@ -43,10 +43,10 @@ void OpenWeatherMapClient::updateLocation(String latitude, String longitude) {
 
 void OpenWeatherMapClient::updateWeather() {
   WiFiClient weatherClient;
+  weatherClient.setTimeout(HTTP_TIMEOUT_MS);
   String apiGetData = "GET /data/2.5/weather?lat=" + myLatitude + "&lon=" + myLongitude + "&units=" + units + "&lang=" + language + "&appid=" + myApiKey + " HTTP/1.1";
 
-  Serial.println("Getting Weather Data");
-  Serial.println(apiGetData);
+  Serial.println(F("Getting Weather Data"));
   weathers[0].cached = false;
   weathers[0].error = "";
   if (weatherClient.connect(servername, 80)) {  //starts client connection, checks for connection
@@ -57,20 +57,29 @@ void OpenWeatherMapClient::updateWeather() {
     weatherClient.println();
   } 
   else {
-    Serial.println("connection for weather data failed"); //error message if no client connect
+    Serial.println(F("connection for weather data failed")); //error message if no client connect
     Serial.println();
     weathers[0].error = "Connection for weather data failed";
     return;
   }
 
-  while(weatherClient.connected() && !weatherClient.available()) delay(1); //waits for data
+  unsigned long waitStart = millis();
+  while(weatherClient.connected() && !weatherClient.available()) { //waits for data
+    if (millis() - waitStart > HTTP_TIMEOUT_MS) {
+      weatherClient.stop();
+      weathers[0].error = "Weather server timeout";
+      Serial.println(weathers[0].error);
+      return;
+    }
+    delay(10);
+  }
  
-  Serial.println("Waiting for data");
+  Serial.println(F("Waiting for data"));
 
   // Check HTTP status
   char status[32] = {0};
   weatherClient.readBytesUntil('\r', status, sizeof(status));
-  Serial.println("Response Header: " + String(status));
+  Serial.println(String(F("Response Header: ")) + String(status));
   if (strcmp(status, "HTTP/1.1 200 OK") != 0) {
     Serial.print(F("Unexpected response: "));
     Serial.println(status);
@@ -85,44 +94,54 @@ void OpenWeatherMapClient::updateWeather() {
     return;
   }
 
-  const size_t bufferSize = 710;
-  DynamicJsonBuffer jsonBuffer(bufferSize);
-
-  // Parse JSON object
-  JsonObject& root = jsonBuffer.parseObject(weatherClient);
-  if (!root.success()) {
-    Serial.println(F("Weather Data Parsing failed!"));
+  // Parse JSON object (only the fields used below are kept in memory)
+  JsonDocument filter;
+  filter["coord"] = true;
+  filter["dt"] = true;
+  filter["name"] = true;
+  filter["sys"]["country"] = true;
+  filter["main"] = true;
+  filter["weather"][0]["main"] = true;
+  filter["weather"][0]["id"] = true;
+  filter["weather"][0]["description"] = true;
+  filter["weather"][0]["icon"] = true;
+  filter["wind"] = true;
+  filter["timezone"] = true;
+  filter["message"] = true;
+  JsonDocument root;
+  DeserializationError parseError = deserializeJson(root, weatherClient, DeserializationOption::Filter(filter));
+  weatherClient.stop(); //stop client
+  if (parseError) {
+    Serial.println(String(F("Weather Data Parsing failed: ")) + String(parseError.c_str()));
     weathers[0].error = "Weather Data Parsing failed!";
     return;
   }
 
-  weatherClient.stop(); //stop client
-
-  if (root.measureLength() <= 150) {
-    Serial.println("Error Does not look like we got the data.  Size: " + String(root.measureLength()));
+  if (!root["main"].is<JsonObject>()) {
+    Serial.println(F("Error Does not look like we got the data"));
     weathers[0].cached = true;
-    weathers[0].error = (const char*)root["message"];
-    Serial.println("Error: " + weathers[0].error);
+    weathers[0].error = jsonText(root["message"]);
+    Serial.println(String(F("Error: ")) + weathers[0].error);
     return;
   }
   
-  weathers[0].lat = (const char*)root["coord"]["lat"];
-  weathers[0].lon = (const char*)root["coord"]["lon"];
-  weathers[0].dt = (const char*)root["dt"];
-  weathers[0].city = (const char*)root["name"];
-  weathers[0].country = (const char*)root["sys"]["country"];
-  weathers[0].temp = (const char*)root["main"]["temp"];
-  weathers[0].humidity = (const char*)root["main"]["humidity"];
-  weathers[0].condition = (const char*)root["weather"][0]["main"];
-  weathers[0].wind = (const char*)root["wind"]["speed"];
-  weathers[0].weatherId = (const char*)root["weather"][0]["id"];
-  weathers[0].description = (const char*)root["weather"][0]["description"];
-  weathers[0].icon = (const char*)root["weather"][0]["icon"];
-  weathers[0].pressure = (const char*)root["main"]["pressure"];
-  weathers[0].direction = (const char*)root["wind"]["deg"];
-  weathers[0].high = (const char*)root["main"]["temp_max"];
-  weathers[0].low = (const char*)root["main"]["temp_min"];
-  weathers[0].timeZone = (const char*)root["sys"]["timezone"];
+  weathers[0].lat = jsonText(root["coord"]["lat"]);
+  weathers[0].lon = jsonText(root["coord"]["lon"]);
+  weathers[0].dt = jsonText(root["dt"]);
+  weathers[0].city = jsonText(root["name"]);
+  weathers[0].country = jsonText(root["sys"]["country"]);
+  weathers[0].temp = jsonText(root["main"]["temp"]);
+  weathers[0].humidity = jsonText(root["main"]["humidity"]);
+  weathers[0].condition = jsonText(root["weather"][0]["main"]);
+  weathers[0].wind = jsonText(root["wind"]["speed"]);
+  weathers[0].weatherId = jsonText(root["weather"][0]["id"]);
+  weathers[0].description = jsonText(root["weather"][0]["description"]);
+  weathers[0].icon = jsonText(root["weather"][0]["icon"]);
+  weathers[0].pressure = jsonText(root["main"]["pressure"]);
+  weathers[0].direction = jsonText(root["wind"]["deg"]);
+  weathers[0].high = jsonText(root["main"]["temp_max"]);
+  weathers[0].low = jsonText(root["main"]["temp_min"]);
+  weathers[0].timeZone = jsonText(root["timezone"]);  // OpenWeatherMap sends it at the top level
 
   if (units == "metric") {
     // convert to kph from m/s
@@ -135,20 +154,20 @@ void OpenWeatherMapClient::updateWeather() {
     weathers[0].pressure = String(p);
   }
   
-  Serial.println("lat: " + weathers[0].lat);
-  Serial.println("lon: " + weathers[0].lon);
-  Serial.println("dt: " + weathers[0].dt);
-  Serial.println("city: " + weathers[0].city);
-  Serial.println("country: " + weathers[0].country);
-  Serial.println("temp: " + weathers[0].temp);
-  Serial.println("humidity: " + weathers[0].humidity);
-  Serial.println("condition: " + weathers[0].condition);
-  Serial.println("wind: " + weathers[0].wind);
-  Serial.println("direction: " + weathers[0].direction);
-  Serial.println("weatherId: " + weathers[0].weatherId);
-  Serial.println("description: " + weathers[0].description);
-  Serial.println("icon: " + weathers[0].icon);
-  Serial.println("timezone: " + String(getTimeZone(0)));
+  Serial.println(String(F("lat: ")) + weathers[0].lat);
+  Serial.println(String(F("lon: ")) + weathers[0].lon);
+  Serial.println(String(F("dt: ")) + weathers[0].dt);
+  Serial.println(String(F("city: ")) + weathers[0].city);
+  Serial.println(String(F("country: ")) + weathers[0].country);
+  Serial.println(String(F("temp: ")) + weathers[0].temp);
+  Serial.println(String(F("humidity: ")) + weathers[0].humidity);
+  Serial.println(String(F("condition: ")) + weathers[0].condition);
+  Serial.println(String(F("wind: ")) + weathers[0].wind);
+  Serial.println(String(F("direction: ")) + weathers[0].direction);
+  Serial.println(String(F("weatherId: ")) + weathers[0].weatherId);
+  Serial.println(String(F("description: ")) + weathers[0].description);
+  Serial.println(String(F("icon: ")) + weathers[0].icon);
+  Serial.println(String(F("timezone: ")) + String(getTimeZone(0)));
   Serial.println();
 }
 
@@ -278,25 +297,25 @@ String OpenWeatherMapClient::getWeekDay(int index, float offset) {
     day = (((epoc + (3600 * (int)offset)) / 86400) + 4) % 7;
     switch (day) {
       case 0:
-        rtnValue = "Domingo";
+        rtnValue = F("Domingo");
         break;
       case 1:
-        rtnValue = "Lunes";
+        rtnValue = F("Lunes");
         break;
       case 2:
-        rtnValue = "Martes";
+        rtnValue = F("Martes");
         break;
       case 3:
-        rtnValue = "Miercoles";
+        rtnValue = F("Miercoles");
         break;
       case 4:
-        rtnValue = "Jueves";
+        rtnValue = F("Jueves");
         break;
       case 5:
-        rtnValue = "Viernes";
+        rtnValue = F("Viernes");
         break;
       case 6:
-        rtnValue = "Sabado";
+        rtnValue = F("Sabado");
         break;
       default:
         break;

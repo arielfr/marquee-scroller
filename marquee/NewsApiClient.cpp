@@ -40,13 +40,14 @@ void NewsApiClient::updateNewsClient(String ApiKey, String NewsSource) {
 void NewsApiClient::updateNews() {
   JsonStreamingParser parser;
   parser.setListener(this);
+  WiFiClient client;
   HTTPClient http;
+  http.setTimeout(HTTP_TIMEOUT_MS);
 
   String apiGetData = "http://" + String(servername) + "/v2/top-headlines?sources=" + mySource + "&apiKey=" + myApiKey;
 
-  Serial.println("Getting News Data");
-  Serial.println(apiGetData);
-  http.begin(apiGetData);
+  Serial.println(F("Getting News Data"));
+  http.begin(client, apiGetData);
   int httpCode = http.GET();
 
   if (httpCode > 0) {  // checks for connection
@@ -59,8 +60,9 @@ void NewsApiClient::updateNews() {
       // get tcp stream
       WiFiClient * stream = http.getStreamPtr();
       // read all data from server
-      Serial.println("Start parsing...");
-      while(http.connected() && (len > 0 || len == -1)) {
+      Serial.println(F("Start parsing..."));
+      unsigned long readStart = millis();
+      while(http.connected() && (len > 0 || len == -1) && millis() - readStart < HTTP_READ_DEADLINE_MS) {
         // get available data size
         size_t size = stream->available();
         if(size) {
@@ -78,7 +80,7 @@ void NewsApiClient::updateNews() {
     }
     http.end();
   } else {
-    Serial.println("connection for news data failed: " + String(apiGetData)); //error message if no client connect
+    Serial.println(F("connection for news data failed")); //error message if no client connect
     Serial.println();
     return;
   }
@@ -128,7 +130,6 @@ void NewsApiClient::value(String value) {
     counterTitle++;
   }
 
-  Serial.println(currentKey + "=" + value);
 }
 
 void NewsApiClient::endArray() {
