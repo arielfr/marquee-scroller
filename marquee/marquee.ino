@@ -107,7 +107,8 @@ static const char WEB_ACTIONS1[] PROGMEM = "<a class='w3-bar-item w3-button' hre
 static const char WEB_ACTIONS2[] PROGMEM = "<a class='w3-bar-item w3-button' href='/pull'><i class='fas fa-cloud-download-alt'></i> Refresh Data</a>"
                         "<a class='w3-bar-item w3-button' href='/display'>";
 
-static const char WEB_ACTION3[] PROGMEM = "</a><a class='w3-bar-item w3-button' href='/systemreset' onclick='return confirm(\"Do you want to reset to default weather settings?\")'><i class='fas fa-undo'></i> Reset Settings</a>"
+static const char WEB_ACTION3[] PROGMEM = "</a><a class='w3-bar-item w3-button' href='/restart' onclick='return confirm(\"Restart the clock? Settings are kept.\")'><i class='fas fa-power-off'></i> Restart</a>"
+                       "<a class='w3-bar-item w3-button' href='/systemreset' onclick='return confirm(\"Do you want to reset to default weather settings?\")'><i class='fas fa-undo'></i> Reset Settings</a>"
                        "<a class='w3-bar-item w3-button' href='/forgetwifi' onclick='return confirm(\"Do you want to forget to WiFi connection?\")'><i class='fas fa-wifi'></i> Forget WiFi</a>"
                        "<a class='w3-bar-item w3-button' href='/update'><i class='fas fa-wrench'></i> Firmware Update</a>"
                        "<a class='w3-bar-item w3-button' href='https://github.com/Qrome/marquee-scroller' target='_blank'><i class='fas fa-question-circle'></i> About</a>";
@@ -292,6 +293,8 @@ void setup() {
     server.on("/configurenews", handleNewsConfigure);
     server.on("/configureoctoprint", handleOctoprintConfigure);
     server.on("/display", handleDisplay);
+    server.on("/restart", handleRestart);
+    server.on("/api/status", handleApiStatus);
     server.onNotFound(redirectHome);
     serverUpdater.setup(&server, "/update");  // open: no credentials
     // Start the server
@@ -573,6 +576,78 @@ void handleForgetWifi() {
   WiFiManager wifiManager;
   wifiManager.resetSettings();
   ESP.restart();
+}
+
+// Restarts the clock without touching any setting. The page goes back home once the
+// clock is up again (start-up melody, WiFi and NTP take about 20 seconds).
+void handleRestart() {
+  displayMessage(F("Restarting the clock... this page goes back home in 25 seconds."
+                   "<script>setTimeout(function(){location.href='/'},25000)</script>"));
+  delay(500);
+  ESP.restart();
+}
+
+// State of the clock as JSON, for debugging (and for Home Assistant or scripts).
+// It never includes API keys or passwords.
+void handleApiStatus() {
+  JsonDocument doc;
+  doc["version"] = VERSION;
+  doc["uptime_s"] = (uint32_t)(micros64() / 1000000ULL);
+  doc["reset_reason"] = ESP.getResetReason();
+
+  JsonObject memory = doc["memory"].to<JsonObject>();
+  memory["free_heap"] = ESP.getFreeHeap();
+  memory["max_free_block"] = ESP.getMaxFreeBlockSize();
+  memory["fragmentation_pct"] = ESP.getHeapFragmentation();
+
+  JsonObject wifi = doc["wifi"].to<JsonObject>();
+  wifi["ssid"] = WiFi.SSID();
+  wifi["ip"] = WiFi.localIP().toString();
+  wifi["hostname"] = String(MDNS_NAME) + ".local";
+  wifi["rssi_dbm"] = WiFi.RSSI();
+  wifi["quality_pct"] = getWifiQuality();
+
+  JsonObject clock = doc["clock"].to<JsonObject>();
+  clock["synced"] = clockIsSet();
+  if (clockIsSet()) {
+    clock["local_time"] = String(year()) + "-" + zeroPad(month()) + "-" + zeroPad(day()) + " " +
+                          zeroPad(hour()) + ":" + zeroPad(minute()) + ":" + zeroPad(second());
+  }
+  clock["time_zone"] = TIME_ZONE;
+  clock["format_24h"] = IS_24HOUR;
+
+  JsonObject display = doc["display"].to<JsonObject>();
+  display["on"] = displayOn;
+  display["brightness"] = displayIntensity;
+  display["scrolling"] = scrolling;
+  display["night_mode_on"] = timeDisplayTurnsOn;
+  display["night_mode_off"] = timeDisplayTurnsOff;
+  display["scroll_every_min"] = minutesBetweenScrolling;
+
+  JsonObject weather = doc["weather"].to<JsonObject>();
+  weather["city"] = weatherClient.getCity(0);
+  weather["temperature"] = weatherClient.getTemp(0);
+  weather["description"] = weatherClient.getDescription(0);
+  weather["error"] = weatherClient.getError();
+  weather["last_refresh_s_ago"] = (long)(now() - lastEpoch);
+  weather["refresh_every_min"] = minutesBetweenDataRefresh;
+
+  JsonObject news = doc["news"].to<JsonObject>();
+  news["enabled"] = NEWS_ENABLED;
+  news["source"] = NEWS_SOURCE;
+  news["first_headline"] = newsClient.getTitle(0);
+
+  JsonObject octoprint = doc["octoprint"].to<JsonObject>();
+  octoprint["enabled"] = OCTOPRINT_ENABLED;
+  octoprint["state"] = printerClient.getState();
+  octoprint["printing"] = printerClient.isPrinting();
+  octoprint["progress_pct"] = printerClient.getProgressCompletion();
+  octoprint["error"] = printerClient.getError();
+
+  String json;
+  serializeJson(doc, json);
+  server.sendHeader("Cache-Control", "no-cache, no-store");
+  server.send(200, "application/json", json);
 }
 
 void handleWideClockConfigure() {

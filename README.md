@@ -120,12 +120,24 @@ settings live in the clock; use "Reset Settings" in the web page to go back to t
 | News / OctoPrint | Settings for each integration |
 | Refresh Data | Downloads weather and news now |
 | Turn Display ON/OFF | Turns the display on or off until the next night mode switch |
+| Restart | Restarts the clock; all settings are kept |
 | Reset Settings | **Erases all settings** (API keys included) and restarts |
 | Forget WiFi | Erases the WiFi credentials and restarts into the setup hotspot |
 | Firmware Update | Upload a `firmware.bin` |
 
 The footer shows the firmware version, the time until the next data refresh, the WiFi
 signal and the free memory.
+
+### Status API
+
+`GET http://clock.local/api/status` returns the state of the clock as JSON, handy for
+debugging or for Home Assistant: version, uptime, reason of the last restart, free memory,
+WiFi signal, local time and time zone, display state, last weather refresh and errors of
+each service. It never includes API keys or passwords.
+
+```bash
+curl http://clock.local/api/status
+```
 
 **The web interface and OTA updates have no password**: anyone on your local network can
 change the settings or install firmware. Keep the clock on a network you trust.
