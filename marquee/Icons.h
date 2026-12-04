@@ -24,6 +24,8 @@ enum IconId : uint8_t {
   ICON_TEMPERATURE, ICON_HUMIDITY, ICON_WIND_ARROW,
   // special dates
   ICON_TREE, ICON_FIREWORK, ICON_PI, ICON_PUMPKIN, ICON_CAKE,
+  // football
+  ICON_BALL,
   ICON_COUNT
 };
 // Cells go up to 0xF7: 0xF8 is the degree sign of the font.
