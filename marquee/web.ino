@@ -105,23 +105,32 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   }
   html.p(PSTR("<title>"));
   html.p((PGM_P)title);
-  html.p(PSTR(" · Marquee</title></head><body><header><div class=w><b>Marquee</b>"
-              "<button class=tg type=button aria-label=\""));
+  // Top bar: "Inicio" and a "Ajustes" menu (a <details>: it opens without JavaScript; the
+  // small script only closes it on a click outside or Escape), then the theme button.
+  html.p(PSTR(" · Marquee</title></head><body><header><div class=w><b>Marquee</b><nav>"));
+  navLink(PSTR("/"), T(T_NAV_HOME), current == PAGE_HOME);
+  html.p(current != PAGE_HOME && current != PAGE_NONE ? PSTR("<details class=mn><summary class=on>")
+                                                       : PSTR("<details class=mn><summary>"));
+  html.p(T(T_NAV_SETTINGS));
+  html.p(PSTR("</summary><div>"));
+  menuLink(PSTR("/configure"), PSTR("⚙️"), T(T_NAV_GENERAL), current == PAGE_SETTINGS);
+  menuLink(PSTR("/configureforecast"), PSTR("🌦️"), T(T_NAV_FORECAST), current == PAGE_FORECAST);
+  menuLink(PSTR("/configuredates"), PSTR("🎂"), T(T_NAV_DATES), current == PAGE_DATES);
+  menuLink(PSTR("/configurefootball"), PSTR("⚽"), T(T_NAV_FOOTBALL), current == PAGE_FOOTBALL);
+  menuLink(PSTR("/configurenews"), PSTR("📰"), T(T_NAV_NEWS), current == PAGE_NEWS);
+  menuLink(PSTR("/configureoctoprint"), PSTR("🖨️"), PSTR("OctoPrint"), current == PAGE_OCTOPRINT);
+  if (numberOfHorizontalDisplays >= 8) {
+    menuLink(PSTR("/configurewideclock"), PSTR("🕰️"), T(T_NAV_WIDE), current == PAGE_WIDE);
+  }
+  html.p(PSTR("</div></details></nav><button class=tg type=button aria-label=\""));
   html.p(T(T_THEME_TOGGLE));
   html.p(PSTR("\" onclick=\"var d=document.documentElement,"
               "c=d.dataset.t||(matchMedia('(prefers-color-scheme:dark)').matches?'d':'l'),n=c=='d'?'l':'d';"
-              "d.dataset.t=n;try{localStorage.t=n}catch(e){}\"></button><nav>"));
-  navLink(PSTR("/"), T(T_NAV_HOME), current == PAGE_HOME);
-  navLink(PSTR("/configure"), T(T_NAV_SETTINGS), current == PAGE_SETTINGS);
-  navLink(PSTR("/configureforecast"), T(T_NAV_FORECAST), current == PAGE_FORECAST);
-  navLink(PSTR("/configuredates"), T(T_NAV_DATES), current == PAGE_DATES);
-  navLink(PSTR("/configurefootball"), T(T_NAV_FOOTBALL), current == PAGE_FOOTBALL);
-  navLink(PSTR("/configurenews"), T(T_NAV_NEWS), current == PAGE_NEWS);
-  navLink(PSTR("/configureoctoprint"), PSTR("OctoPrint"), current == PAGE_OCTOPRINT);
-  if (numberOfHorizontalDisplays >= 8) {
-    navLink(PSTR("/configurewideclock"), T(T_NAV_WIDE), current == PAGE_WIDE);
-  }
-  html.p(PSTR("</nav></div></header><main class=w>"));
+              "d.dataset.t=n;try{localStorage.t=n}catch(e){}\"></button></div></header>"
+              "<script>(function(){var m=document.querySelector('.mn');"
+              "document.addEventListener('click',function(e){if(m.open&&!m.contains(e.target))m.open=false});"
+              "document.addEventListener('keydown',function(e){if(e.key=='Escape')m.open=false})})()</script>"
+              "<main class=w>"));
   if (server.hasArg("ok")) {
     html.p(PSTR("<p class=ok>"));
     html.p(T(T_SAVED));
@@ -133,6 +142,17 @@ void navLink(PGM_P href, PGM_P label, boolean active) {
   html.p(PSTR("<a href=\""));
   html.p(href);
   html.p(active ? PSTR("\" aria-current=page>") : PSTR("\">"));
+  html.p(label);
+  html.p(PSTR("</a>"));
+}
+
+// A link of the "Ajustes" menu, with its icon (an emoji).
+void menuLink(PGM_P href, PGM_P icon, PGM_P label, boolean active) {
+  html.p(PSTR("<a href=\""));
+  html.p(href);
+  html.p(active ? PSTR("\" aria-current=page><i>") : PSTR("\"><i>"));
+  html.p(icon);
+  html.p(PSTR("</i>"));
   html.p(label);
   html.p(PSTR("</a>"));
 }
@@ -260,7 +280,7 @@ void handleHomePage() {
     html.p(PSTR("</h2><p>"));
     html.p(T(T_WEATHER_SETUP));
     html.p(PSTR("<a href=\"/configure\">"));
-    html.p(T(T_NAV_SETTINGS));
+    html.p(T(T_NAV_GENERAL));
     html.p(PSTR("</a>.</p>"));
     if (weatherClient.getError() != "") {
       html.p(PSTR("<p class=m>"));
@@ -467,7 +487,7 @@ void writeZoneOption(const String& piece) {
 }
 
 void handleConfigure() {
-  pageStart(TF(T_NAV_SETTINGS), PAGE_SETTINGS, 0);
+  pageStart(TF(T_NAV_GENERAL), PAGE_SETTINGS, 0);
   html.p(PSTR("<form method=post action=\"/locations\">"));
 
   // Language

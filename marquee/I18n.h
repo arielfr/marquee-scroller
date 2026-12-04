@@ -20,6 +20,7 @@ extern uint8_t uiLang;
   X(T_LANGUAGE, "Idioma", "Language") \
   X(T_NAV_HOME, "Inicio", "Home") \
   X(T_NAV_SETTINGS, "Ajustes", "Settings") \
+  X(T_NAV_GENERAL, "General", "General") \
   X(T_NAV_NEWS, "Noticias", "News") \
   X(T_NAV_WIDE, "Reloj ancho", "Wide clock") \
   X(T_NAV_FORECAST, "Pronóstico", "Forecast") \

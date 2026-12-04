@@ -72,7 +72,7 @@ every scroll. It counts as new again once it has been gone for an hour.
 Follows one team of Argentina, Spain or England (first and second division), in every
 competition it plays: league, cups and friendlies. The data comes from ESPN's public site
 API (`site.api.espn.com`): no API key, plain HTTP. It is not an official API: if ESPN changes
-it, the clock simply shows nothing new and the Fútbol tab shows the error.
+it, the clock simply shows nothing new and the Fútbol page shows the error.
 
 - **Match events**, each with its own switch: kick-off, goals ("¡Gol de Boca! Merentiel 23'
   - Rosario Central 0-1 Boca", with a goal animation for your team's goals), half time with
@@ -190,7 +190,7 @@ settings live in the clock; "Borrar ajustes" in the web page goes back to them.
    (so after a power cut it reconnects on its own once the router is back).
 2. **Web page.** Once connected, the clock scrolls its IP address and `clock.local`. Open
    http://clock.local in a browser.
-3. **Ajustes (Settings):** language, time zone, the
+3. **Ajustes → General (Settings → General):** language, time zone, the
    [OpenWeatherMap](https://openweathermap.org/) API key (free; needed for the weather),
    latitude and longitude, and what to show.
 4. **Optional:** forecast alerts (Pronóstico), special dates and birthdays (Fechas), your
@@ -203,10 +203,15 @@ follows your device, and the ☀️/🌙 button in the top bar switches it. Noth
 from the Internet: the small style sheet comes from the clock and is cached. The names below
 are the Spanish ones.
 
-| Tab | What it has |
+The top bar has **Inicio** and an **Ajustes** menu with one entry per settings page, each with
+its icon (⚙️ General, 🌦️ Pronóstico, 🎂 Fechas, ⚽ Fútbol, 📰 Noticias, 🖨️ OctoPrint, and
+🕰️ Reloj ancho on wide displays). The menu works without JavaScript; a click outside or Esc
+closes it.
+
+| Page | What it has |
 |---|---|
 | Inicio | Current weather with sunrise, sunset and moon; forecast alerts with today / tomorrow; your football team (next match, live score, today's result); OctoPrint status; news; and the buttons below |
-| Ajustes | Language; time zone, 12/24 h, blinking colon, sweep on the hour; OpenWeatherMap key, location, units and which weather items to show (sun and moon included); custom message, night mode times, brightness, scroll speed and how often to refresh and to scroll |
+| General | Language; time zone, 12/24 h, blinking colon, sweep on the hour; OpenWeatherMap key, location, units and which weather items to show (sun and moon included); custom message, night mode times, brightness, scroll speed and how often to refresh and to scroll |
 | Pronóstico | A main switch, one switch and a "Probar" (try) button for each alert, the gust threshold, the today / tomorrow summaries, the beep, and "Probar todas las alertas" |
 | Fechas | One switch and a "Probar" button for each special date, and the birthday list (day/month and name) |
 | Fútbol | A main switch; the league and the team (the list of teams comes from ESPN); a switch and a "Probar" button for each match event (kick-off, half time, final, goals); next matches and today's result in the text; the beep |
