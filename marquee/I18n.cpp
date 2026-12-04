@@ -78,8 +78,10 @@ String forDisplay(const String& in) {
       case 0xBF: case 0xA1: continue;    // ¿ ¡ are dropped
       case 0xB0: g = (char)0xF8; break;  // °
       case 0x2019: case 0x2018: g = '\''; break;
-      case 0x201C: case 0x201D: g = '"'; break;
-      case 0x2013: case 0x2014: g = '-'; break;
+      case 0x201C: case 0x201D: case 0x201E: case 0xAB: case 0xBB: g = '"'; break;
+      case 0x2013: case 0x2014: case 0x2022: g = '-'; break;
+      case 0xA0: g = ' '; break;           // non-breaking space
+      case 0x2026: out += F("..."); continue;
       default: g = '?';
     }
     out += g;

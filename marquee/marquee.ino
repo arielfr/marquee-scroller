@@ -77,7 +77,8 @@ boolean scrolling = false;
 String lastClockDrawn = "";
 
 // News Client
-NewsApiClient newsClient(NEWS_API_KEY, NEWS_SOURCE);
+NewsClient newsClient;
+String newsLabel = "";  // newspaper name from NewsSources.h, shown before the headlines
 int newsIndex = 0;
 
 // Weather Client
@@ -105,8 +106,34 @@ ESP8266HTTPUpdateServer serverUpdater;
 // Change the externalLight to the pin you wish to use if other than the Built-in LED
 int externalLight = LED_BUILTIN; // LED_BUILTIN is is the built in LED on the Wemos
 
+// What the clock was doing when it last crashed (kept in RTC memory across the reset),
+// shown as "last_crash" in /api/status. news_phase: 1 = TLS connect, 2 = reading, 3 = closing.
+String lastCrash = "";
+
+extern "C" void custom_crash_callback(struct rst_info* info, uint32_t stack, uint32_t stackEnd) {
+  uint32_t data[6] = { 0xC0FFEE01, info->reason, info->exccause, info->epc1, ESP.getFreeHeap(), 0 };
+  uint32_t phase = 0;
+  ESP.rtcUserMemoryRead(8, &phase, sizeof(phase));
+  data[5] = phase;
+  ESP.rtcUserMemoryWrite(0, data, sizeof(data));
+}
+
+void readLastCrash() {
+  uint32_t data[6] = {0};
+  ESP.rtcUserMemoryRead(0, data, sizeof(data));
+  if (data[0] == 0xC0FFEE01) {
+    lastCrash = String(F("reason=")) + data[1] + F(" exccause=") + data[2] + F(" epc1=0x") + String(data[3], HEX) +
+                F(" heap=") + data[4] + F(" news_phase=") + data[5];
+    data[0] = 0;
+    ESP.rtcUserMemoryWrite(0, data, sizeof(data));
+  }
+  uint32_t phase = 0;
+  ESP.rtcUserMemoryWrite(8, &phase, sizeof(phase));
+}
+
 void setup() {
   Serial.begin(115200);
+  readLastCrash();
   mountFileSystem();
   delay(10);
 
@@ -334,12 +361,26 @@ String buildScrollMessage() {
 
   msg += marqueeMessage + F(" ");
 
-  if (NEWS_ENABLED) {
-    msg += String(F("  ")) + NEWS_SOURCE + F(": ") + newsClient.getTitle(newsIndex) + F("  ");
-    newsIndex += 1;
-    if (newsIndex > 9) {
-      newsIndex = 0;
+  if (NEWS_ENABLED && newsClient.count() > 0) {
+    msg += F("  ");
+    if (NEWS_PREFIX && newsLabel != "") {
+      msg += newsLabel + F(": ");
     }
+    if (NEWS_ALL) {
+      for (int i = 0; i < newsClient.count(); i++) {
+        if (i > 0) {
+          msg += F("  |  ");
+        }
+        msg += newsClient.getTitle(i);
+      }
+    } else {
+      if (newsIndex >= newsClient.count()) {
+        newsIndex = 0;
+      }
+      msg += newsClient.getTitle(newsIndex);
+      newsIndex += 1;
+    }
+    msg += F("  ");
   }
   if (OCTOPRINT_ENABLED && printerClient.isPrinting()) {
     msg += String(F("  ")) + printerClient.getFileName() + F(" ");
@@ -439,7 +480,7 @@ void getWeatherData() //client function to send/receive GET request data.
     matrix.drawPixel(0, 0, HIGH);
     matrix.write();
     Serial.println(String(F("Obteniendo noticias de ")) + NEWS_SOURCE);
-    newsClient.updateNews();
+    newsClient.update();
   }
 
   Serial.println(String(F("Version: ")) + String(VERSION));
@@ -661,7 +702,12 @@ void writeCityIds() {
     f.println("ledIntensity=" + String(displayIntensity));
     f.println("scrollSpeed=" + String(displayScrollSpeed));
     f.println("isNews=" + String(NEWS_ENABLED));
-    f.println("newsApiKey=" + NEWS_API_KEY);
+    f.println("newsHours=" + String(NEWS_HOURS));
+    f.println("newsCount=" + String(NEWS_COUNT));
+    f.println("newsAll=" + String(NEWS_ALL));
+    f.println("newsPrefix=" + String(NEWS_PREFIX));
+    f.println("newsWiden=" + String(NEWS_WIDEN));
+    f.println("newsExclude=" + NEWS_EXCLUDE);
     f.println("isFlash=" + String(flashOnSeconds));
     f.println("is24hour=" + String(IS_24HOUR));
     f.println("isPM=" + String(IS_PM));
@@ -724,9 +770,25 @@ void readCityIds() {
     if (line.indexOf("isNews=") >= 0) {
       NEWS_ENABLED = line.substring(line.lastIndexOf("isNews=") + 7).toInt();
     }
-    if (line.indexOf("newsApiKey=") >= 0) {
-      NEWS_API_KEY = line.substring(line.lastIndexOf("newsApiKey=") + 11);
-      NEWS_API_KEY.trim();
+    // (newsApiKey= of the old NewsAPI version is ignored: RSS feeds need no key)
+    if (line.startsWith(F("newsHours="))) {
+      NEWS_HOURS = line.substring(10).toInt();
+    }
+    if (line.startsWith(F("newsCount="))) {
+      NEWS_COUNT = line.substring(10).toInt();
+    }
+    if (line.startsWith(F("newsAll="))) {
+      NEWS_ALL = line.substring(8).toInt();
+    }
+    if (line.startsWith(F("newsPrefix="))) {
+      NEWS_PREFIX = line.substring(11).toInt();
+    }
+    if (line.startsWith(F("newsWiden="))) {
+      NEWS_WIDEN = line.substring(10).toInt();
+    }
+    if (line.startsWith(F("newsExclude="))) {
+      NEWS_EXCLUDE = line.substring(12);
+      NEWS_EXCLUDE.trim();
     }
     if (line.indexOf("isFlash=") >= 0) {
       flashOnSeconds = line.substring(line.lastIndexOf("isFlash=") + 8).toInt();
@@ -830,7 +892,7 @@ void readCityIds() {
   sanitizeSettings();
   TIME_ZONE = applyTimeZone(TIME_ZONE);  // unknown ids fall back to the default zone
   matrix.setIntensity(displayIntensity);
-  newsClient.updateNewsClient(NEWS_API_KEY, NEWS_SOURCE);
+  applyNewsSettings();
   weatherClient.updateWeatherApiKey(APIKEY);
   weatherClient.setMetric(IS_METRIC);
   weatherClient.setLang(FPSTR(T(T_OWM_LANG)));
@@ -932,6 +994,10 @@ void sanitizeSettings() {
   }
   minutesBetweenDataRefresh = constrain(minutesBetweenDataRefresh, 5, 60);
   minutesBetweenScrolling = constrain(minutesBetweenScrolling, 1, 10);
+  if (NEWS_HOURS != 1 && NEWS_HOURS != 3 && NEWS_HOURS != 6 && NEWS_HOURS != 12 && NEWS_HOURS != 24) {
+    NEWS_HOURS = 3;
+  }
+  NEWS_COUNT = constrain(NEWS_COUNT, 1, NEWS_MAX_ITEMS);
   if (OctoPrintPort < 1 || OctoPrintPort > 65535) {
     OctoPrintPort = 80;
   }

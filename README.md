@@ -18,7 +18,9 @@ page served by the clock itself at **http://clock.local**.
   (days, months, weather labels, messages) and the weather description. The display shows
   letters without accents (á → a, ñ → n).
 - **Custom message** of up to 60 characters added to the scrolling text.
-- **News headlines** from NewsAPI (optional).
+- **News headlines** straight from the RSS feed of a newspaper (optional, no API key):
+  a list of 29 newspapers from Argentina, Uruguay, Chile, Mexico, Colombia, Spain, the
+  United States, the United Kingdom and international outlets, all tested from the clock.
 - **OctoPrint**: file name and progress while printing, plus a progress bar under the
   clock (optional).
 - **Night mode**: the display turns off and on at the times you choose (the range may
@@ -111,8 +113,19 @@ settings live in the clock; use "Reset Settings" in the web page to go back to t
    - **Latitude / Longitude** of your location.
    - Which weather items to show, 12/24 hour clock, brightness, scroll speed, how often
      to refresh the data and to scroll, and the night mode on/off times.
-4. **Optional:** News (menu → News, API key from [newsapi.org](https://newsapi.org/)) and
+4. **Optional:** News (menu → News: newspaper, period, how many headlines) and
    OctoPrint (menu → OctoPrint: address, port and API key of your server).
+
+### About the news download
+
+The ESP8266 has ~80 KB of RAM and an HTTPS connection takes ~31 KB of it while it is open
+(no news site accepts BearSSL's small-buffer mode), so the feed is read a few bytes at a
+time and never kept in memory, the connection is closed as soon as the newest headlines
+are in, and the clock runs at 160 MHz to halve the TLS work. A download takes 0.3 to 5
+seconds (the clock pauses meanwhile, never in the middle of a scroll). When there is not
+enough free memory the download is skipped and the previous headlines stay; `/api/status`
+shows the numbers of the last download and, after a crash, where it happened
+(`last_crash`).
 
 ## Web interface
 

@@ -41,7 +41,13 @@ extern uint8_t uiLang;
   X(T_VIEW_MAP, "Ver en el mapa", "View on map") \
   X(T_PRINTING, "Imprimiendo ", "Printing ") \
   X(T_NO_CONNECTION, "Sin conexión", "Not connected") \
-  X(T_NEWS_SETUP, "Configurá la API key de NewsAPI en ", "Set your NewsAPI key in ") \
+  X(T_NEWS_EMPTY, "Todavía no hay titulares: se descargan junto con el clima.", "No headlines yet: they are downloaded together with the weather.") \
+  X(T_NEWS_NONE, "No hay titulares en el período elegido.", "No headlines in the chosen period.") \
+  X(T_NEWS_FAILED, "No se pudieron descargar las noticias: ", "The news could not be downloaded: ") \
+  X(T_NEWS_LOW_MEMORY, "no había memoria suficiente, se reintenta en la próxima actualización", "there was not enough free memory, it will try again on the next update") \
+  X(T_NEWS_WIDENED, "No hubo titulares en el período elegido: se muestran los más recientes.", "There were no headlines in the chosen period: showing the latest ones.") \
+  X(T_AGO_MIN, "hace {} min", "{} min ago") \
+  X(T_AGO_HOURS, "hace {} h", "{} h ago") \
   X(T_ACTIONS, "Acciones", "Actions") \
   X(T_REFRESH_DATA, "Actualizar datos", "Refresh data") \
   X(T_DISPLAY_OFF_BTN, "Apagar pantalla", "Turn display off") \
@@ -84,10 +90,18 @@ extern uint8_t uiLang;
   X(T_TEXT_EVERY, "Texto cada (min)", "Text every (min)") \
   X(T_SCHEDULE_NOTE, "Si los horarios de encendido y apagado son iguales, la pantalla queda siempre encendida.", "If the on and off times are the same, the display stays always on.") \
   X(T_NEWS_SHOW, "Mostrar titulares", "Show headlines") \
-  X(T_NEWS_KEY, "API key de NewsAPI", "NewsAPI key") \
-  X(T_SOURCE, "Fuente", "Source") \
-  X(T_GET_KEY, "Obtener API key", "Get an API key") \
-  X(T_CUSTOM, " (personalizada)", " (custom)") \
+  X(T_NEWS_PAPER, "Diario", "Newspaper") \
+  X(T_NEWS_PERIOD, "Titulares de las últimas", "Headlines from the last") \
+  X(T_HOUR, "hora", "hour") \
+  X(T_HOURS, "horas", "hours") \
+  X(T_NEWS_COUNT, "Cantidad de titulares", "Number of headlines") \
+  X(T_NEWS_MODE, "En cada pasada del texto", "On each text scroll") \
+  X(T_NEWS_ONE, "Uno por vez", "One at a time") \
+  X(T_NEWS_ALL, "Todos juntos", "All of them") \
+  X(T_NEWS_PREFIX, "Mostrar el nombre del diario", "Show the newspaper name") \
+  X(T_NEWS_WIDEN, "Si no hay titulares en el período, mostrar los más recientes", "If there are no headlines in the period, show the latest ones") \
+  X(T_NEWS_EXCLUDE, "Ocultar titulares con estas palabras (separadas por coma)", "Hide headlines with these words (comma separated)") \
+  X(T_NEWS_NOTE, "Los titulares se descargan del RSS del diario junto con el clima. Todos los diarios de la lista se probaron desde el reloj.", "Headlines are downloaded from the newspaper's RSS feed together with the weather. Every newspaper in the list was tested from the clock.") \
   X(T_OP_SHOW, "Mostrar estado", "Show status") \
   X(T_OP_PROGRESS, "Barra de progreso bajo la hora", "Progress bar under the time") \
   X(T_OP_ADDRESS, "Dirección (sin http://)", "Address (without http://)") \
@@ -147,29 +161,16 @@ extern uint8_t uiLang;
   X(D_OCT, "Oct", "") \
   X(D_NOV, "Nov", "") \
   X(D_DEC, "Dic", "Dec") \
-  /* news countries (by ISO code in NewsSources.h) */ \
-  X(C_AE, "Emiratos Árabes", "United Arab Emirates") \
+  /* news countries (group codes of NewsSources.h) */ \
   X(C_AR, "Argentina", "") \
-  X(C_AU, "Australia", "") \
-  X(C_BR, "Brasil", "Brazil") \
-  X(C_CA, "Canadá", "Canada") \
-  X(C_CN, "China", "") \
-  X(C_DE, "Alemania", "Germany") \
+  X(C_UY, "Uruguay", "") \
+  X(C_CL, "Chile", "") \
+  X(C_MX, "México", "Mexico") \
+  X(C_CO, "Colombia", "") \
   X(C_ES, "España", "Spain") \
-  X(C_FR, "Francia", "France") \
-  X(C_GB, "Reino Unido", "United Kingdom") \
-  X(C_IE, "Irlanda", "Ireland") \
-  X(C_IL, "Israel", "") \
-  X(C_IN, "India", "") \
-  X(C_IT, "Italia", "Italy") \
-  X(C_NL, "Países Bajos", "Netherlands") \
-  X(C_NO, "Noruega", "Norway") \
-  X(C_PK, "Pakistán", "Pakistan") \
-  X(C_RU, "Rusia", "Russia") \
-  X(C_SA, "Arabia Saudita", "Saudi Arabia") \
-  X(C_SE, "Suecia", "Sweden") \
   X(C_US, "Estados Unidos", "United States") \
-  X(C_ZA, "Sudáfrica", "South Africa")
+  X(C_GB, "Reino Unido", "United Kingdom") \
+  X(C_INT, "Internacional", "International")
 
 #define I18N_ENUM(id, es, en) id,
 enum TextId : uint16_t { I18N_TEXTS(I18N_ENUM) T_COUNT };

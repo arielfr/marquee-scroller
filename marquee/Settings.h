@@ -48,7 +48,8 @@ SOFTWARE.
 #include <pgmspace.h>
 #include "OpenWeatherMapClient.h"
 #include "TimeFormat.h"
-#include "NewsApiClient.h" 
+#include "NewsClient.h"
+#include "NewsSources.h"
 #include "OctoPrintClient.h"
 
 //******************************
@@ -71,9 +72,15 @@ int minutesBetweenScrolling = 1; // Time in minutes between scrolling data (defa
 int displayScrollSpeed = 25; // In milliseconds -- Configurable by the web UI (slow = 35, normal = 25, fast = 15, very fast = 5)
 boolean flashOnSeconds = true; // when true the : character in the time will flash on and off as a seconds indicator
 
+// News: headlines from a newspaper's RSS feed (NewsSources.h) -- managed in the Web Interface
 boolean NEWS_ENABLED = true;
-String NEWS_API_KEY = ""; // Get your News API Key from https://newsapi.org
-String NEWS_SOURCE = "reuters";  // https://newsapi.org/sources to get full list of news sources available
+String NEWS_SOURCE = DEFAULT_NEWS_SOURCE;  // newspaper id from NewsSources.h
+int NEWS_HOURS = 3;             // headlines from the last 1, 3, 6, 12 or 24 hours
+int NEWS_COUNT = 5;             // how many headlines to keep (1-10)
+boolean NEWS_ALL = false;       // false = one headline per scroll, true = all of them in each scroll
+boolean NEWS_PREFIX = true;     // show the newspaper name before the headline
+boolean NEWS_WIDEN = true;      // nothing in the period: show the latest headlines anyway
+String NEWS_EXCLUDE = "";       // comma separated words: headlines containing them are hidden
 
 // Display Settings
 // CLK -> D5 (SCK)  
