@@ -46,7 +46,7 @@ String forDisplay(const String& in) {
   for (unsigned int i = 0; i < in.length(); i++) {
     uint8_t c = in[i];
     if (c < 0x80) {
-      out += (char)c;
+      out += c < 0x20 ? ' ' : (char)c;  // control bytes would be drawn as symbols (or as icons)
       continue;
     }
     uint16_t cp = 0;
@@ -58,6 +58,11 @@ String forDisplay(const String& in) {
       i += 2;
     } else {
       continue;  // 4-byte sequences (emoji) and stray bytes are dropped
+    }
+    if (cp >= ICON_CODEPOINT && cp < ICON_CODEPOINT + ICON_COUNT) {
+      out += (char)(ICON_CELL + 2 * (cp - ICON_CODEPOINT));
+      out += (char)(ICON_CELL + 2 * (cp - ICON_CODEPOINT) + 1);
+      continue;
     }
     char g;
     switch (cp) {

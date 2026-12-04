@@ -22,6 +22,7 @@ extern uint8_t uiLang;
   X(T_NAV_SETTINGS, "Ajustes", "Settings") \
   X(T_NAV_NEWS, "Noticias", "News") \
   X(T_NAV_WIDE, "Reloj ancho", "Wide clock") \
+  X(T_NAV_FORECAST, "Pronóstico", "Forecast") \
   X(T_THEME_TOGGLE, "Cambiar tema claro u oscuro", "Switch light or dark theme") \
   X(T_SAVED, "Guardado", "Saved") \
   X(T_FOOT_NEXT, " · próxima actualización en ", " · next update in ") \
@@ -113,6 +114,32 @@ extern uint8_t uiLang;
   X(T_NEWS_WIDEN, "Si no hay titulares en el período, mostrar los más recientes", "If there are no headlines in the period, show the latest ones") \
   X(T_NEWS_EXCLUDE, "Ocultar titulares con estas palabras (separadas por coma)", "Hide headlines with these words (comma separated)") \
   X(T_NEWS_NOTE, "Los titulares se descargan del RSS del diario junto con el clima. Todos los diarios de la lista se probaron desde el reloj.", "Headlines are downloaded from the newspaper's RSS feed together with the weather. Every newspaper in the list was tested from the clock.") \
+  X(T_FC_ENABLE, "Alertas y pronóstico en la pantalla", "Alerts and forecast on the display") \
+  X(T_FC_ALERTS, "Alertas", "Alerts") \
+  X(T_FC_RAIN, "Lluvia en las próximas 2 horas", "Rain in the next 2 hours") \
+  X(T_FC_STOP, "Cuándo para de llover", "When the rain stops") \
+  X(T_FC_STORM, "Tormentas (próximas 12 horas)", "Thunderstorms (next 12 hours)") \
+  X(T_FC_WIND, "Ráfagas de viento (próximas 12 horas)", "Wind gusts (next 12 hours)") \
+  X(T_FC_WIND_FROM, "Avisar con ráfagas desde", "Warn of gusts from") \
+  X(T_FC_FROST, "Helada mañana (desde las 18 h)", "Frost tomorrow (from 6 PM)") \
+  X(T_FC_CHANGE, "Cambio brusco de temperatura mañana (desde las 18 h)", "Sudden temperature change tomorrow (from 6 PM)") \
+  X(T_FC_SUMMARIES, "Resúmenes", "Summaries") \
+  X(T_FC_TODAY, "Pronóstico del día, de 6 a 10 h", "Today's forecast, from 6 to 10 AM") \
+  X(T_FC_TOMORROW, "Pronóstico de mañana, desde las 22 h", "Tomorrow's forecast, from 10 PM") \
+  X(T_FC_NOTICE, "Aviso de alerta nueva", "New alert notice") \
+  X(T_FC_BEEP, "Bip", "Beep") \
+  X(T_FC_FLASH, "Destello de la pantalla", "Flash the display") \
+  X(T_FC_ANIM, "Animación de lluvia y tormenta", "Rain and storm animation") \
+  X(T_FC_NOTICE_NOTE, "El bip y el destello son solo la primera vez que aparece cada alerta (si hay animación de lluvia o tormenta, no destella); después se sigue mostrando en silencio en cada pasada del texto.", "The beep and the flash only happen the first time each alert shows up (no flash when there is a rain or storm animation); after that it keeps showing quietly on every text scroll.") \
+  X(T_FC_TEST, "Probar una alerta", "Try an alert") \
+  X(T_FC_TEST_SENT, "Alerta de prueba en la pantalla.", "Test alert on the display.") \
+  X(T_FC_TEST_OFF, "La pantalla está apagada: encendela para probar.", "The display is off: turn it on to try.") \
+  X(T_FC_NOTE, "Datos de Open-Meteo (sin API key) para la latitud y longitud de Ajustes. Se descargan junto con el clima.", "Data from Open-Meteo (no API key) for the latitude and longitude in Settings. Downloaded together with the weather.") \
+  X(T_FC_NONE, "Sin alertas por ahora.", "No alerts right now.") \
+  X(T_FC_FAILED, "No se pudo descargar el pronóstico: ", "The forecast could not be downloaded: ") \
+  X(T_FC_WAITING, "Todavía no hay pronóstico: se descarga junto con el clima.", "No forecast yet: it is downloaded together with the weather.") \
+  X(T_TODAY, "Hoy", "Today") \
+  X(T_TOMORROW, "Mañana", "Tomorrow") \
   X(T_OP_SHOW, "Mostrar estado", "Show status") \
   X(T_OP_PROGRESS, "Barra de progreso bajo la hora", "Progress bar under the time") \
   X(T_OP_ADDRESS, "Dirección (sin http://)", "Address (without http://)") \
@@ -153,6 +180,32 @@ extern uint8_t uiLang;
   X(D_E_OP_NO_SERVER, "Falta la dirección del servidor; ", "Server address is required; ") \
   X(D_E_OP_NO_KEY, "Falta la API key; ", "ApiKey is required; ") \
   X(D_E_INVALID, "Respuesta inválida", "Invalid response") \
+  X(D_FC_RAIN, "Lluvia en {}, llevá paraguas", "Rain in {}, take an umbrella") \
+  X(D_FC_STOP, "Para de llover en {}", "Rain stops in {}") \
+  X(D_FC_STORM_IN, "Tormenta en {}", "Thunderstorm in {}") \
+  X(D_FC_STORM_AT, "Tormenta a las {}", "Thunderstorm at {}") \
+  X(D_FC_WIND, "Ráfagas de {}", "Wind gusts of {}") \
+  X(D_FC_FROM, " desde las {}", " from {}") \
+  X(D_FC_FROST, "Mañana helada: mínima {}", "Frost tomorrow: low {}") \
+  X(D_FC_COLDER, "Mañana {} más frío, abrigate", "Tomorrow {} colder, dress warmly") \
+  X(D_FC_WARMER, "Mañana {} más caluroso", "Tomorrow {} warmer") \
+  X(D_FC_TODAY, "Hoy: ", "Today: ") \
+  X(D_FC_TOMORROW, "Mañana: ", "Tomorrow: ") \
+  X(D_FC_RAIN_PROB, "lluvia {}%", "rain {}%") \
+  X(D_FC_MINUTES, "{} minutos", "{} minutes") \
+  X(D_FC_HOUR, "1 hora", "1 hour") \
+  X(D_FC_HOURS, "{} horas", "{} hours") \
+  X(D_W_CLEAR, "despejado", "clear") \
+  X(D_W_MOSTLY_CLEAR, "poco nublado", "mostly clear") \
+  X(D_W_PARTLY, "parcialmente nublado", "partly cloudy") \
+  X(D_W_CLOUDY, "nublado", "cloudy") \
+  X(D_W_FOG, "niebla", "fog") \
+  X(D_W_DRIZZLE, "llovizna", "drizzle") \
+  X(D_W_RAIN, "lluvia", "rain") \
+  X(D_W_HEAVY_RAIN, "lluvia fuerte", "heavy rain") \
+  X(D_W_SNOW, "nieve", "snow") \
+  X(D_W_SHOWERS, "chaparrones", "showers") \
+  X(D_W_STORM, "tormenta", "thunderstorm") \
   X(D_SUN, "Domingo", "Sunday") \
   X(D_MON, "Lunes", "Monday") \
   X(D_TUE, "Martes", "Tuesday") \
@@ -191,6 +244,11 @@ enum TextId : uint16_t { I18N_TEXTS(I18N_ENUM) T_COUNT };
 PGM_P T(TextId id);
 // Same, as F() string (for String += / Serial / functions taking __FlashStringHelper*).
 inline const __FlashStringHelper* TF(TextId id) { return FPSTR(T(id)); }
+// Icons inside a display text: the private-use character ICON_CODEPOINT + n becomes the two
+// bytes ICON_CELL + 2n, ICON_CELL + 2n + 1, which scrollStep() draws as an 11x8 icon.
+#define ICON_CODEPOINT 0xE000
+#define ICON_CELL 0x10
+#define ICON_COUNT 6
 // Text copied to a String converted for the LED matrix font (UTF-8 -> CP437 bytes).
 String forDisplay(const String& utf8);
 // Day 1..7 (TimeLib weekday) / month 1..12 names.

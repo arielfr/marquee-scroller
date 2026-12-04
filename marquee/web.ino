@@ -17,7 +17,7 @@
 HtmlWriter html(server);
 
 // Which tab is highlighted in the top bar
-const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_NONE = 5;
+const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_NONE = 6;
 
 void registerWebRoutes() {
   server.on("/", HTTP_GET, handleHomePage);
@@ -25,6 +25,7 @@ void registerWebRoutes() {
   server.on("/favicon.svg", HTTP_GET, handleFavicon);
   server.on("/configure", HTTP_GET, handleConfigure);
   server.on("/configurenews", HTTP_GET, handleNewsConfigure);
+  server.on(F("/configureforecast"), HTTP_GET, handleForecastConfigure);
   server.on("/configureoctoprint", HTTP_GET, handleOctoprintConfigure);
   server.on("/configurewideclock", HTTP_GET, handleWideClockConfigure);
   server.on("/api/status", HTTP_GET, handleApiStatus);
@@ -32,11 +33,13 @@ void registerWebRoutes() {
   // Forms
   server.on("/locations", HTTP_POST, handleLocations);
   server.on("/savenews", HTTP_POST, handleSaveNews);
+  server.on(F("/saveforecast"), HTTP_POST, handleSaveForecast);
   server.on("/saveoctoprint", HTTP_POST, handleSaveOctoprint);
   server.on("/savewideclock", HTTP_POST, handleSaveWideClock);
 
   // Actions
   server.on("/pull", HTTP_POST, handlePull);
+  server.on(F("/testalert"), HTTP_POST, handleTestAlert);
   server.on("/display", HTTP_POST, handleDisplay);
   server.on("/restart", HTTP_POST, handleRestart);
   server.on("/systemreset", HTTP_POST, handleSystemReset);
@@ -102,6 +105,7 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
               "d.dataset.t=n;try{localStorage.t=n}catch(e){}\"></button><nav>"));
   navLink(PSTR("/"), T(T_NAV_HOME), current == PAGE_HOME);
   navLink(PSTR("/configure"), T(T_NAV_SETTINGS), current == PAGE_SETTINGS);
+  navLink(PSTR("/configureforecast"), T(T_NAV_FORECAST), current == PAGE_FORECAST);
   navLink(PSTR("/configurenews"), T(T_NAV_NEWS), current == PAGE_NEWS);
   navLink(PSTR("/configureoctoprint"), PSTR("OctoPrint"), current == PAGE_OCTOPRINT);
   if (numberOfHorizontalDisplays >= 8) {
@@ -325,6 +329,10 @@ void handleHomePage() {
     }
   }
   html.p(PSTR("</section>"));
+
+  if (FORECAST_ENABLED) {
+    forecastCard();
+  }
 
   // OctoPrint
   if (OCTOPRINT_ENABLED) {
@@ -758,6 +766,163 @@ void handleSaveNews() {
 }
 
 //************************************************************
+// Forecast (alerts.ino)
+//************************************************************
+
+PGM_P alertEmoji(uint8_t type) {
+  switch (type) {
+    case AL_RAIN: return PSTR("🌧️");
+    case AL_STOP: return PSTR("🌤️");
+    case AL_STORM: return PSTR("⛈️");
+    case AL_WIND: return PSTR("💨");
+    case AL_FROST: return PSTR("❄️");
+    default: return PSTR("🌡️");
+  }
+}
+
+// Home page card: current alerts and today / tomorrow.
+void forecastCard() {
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_NAV_FORECAST));
+  html.p(PSTR("</h2>"));
+  if (forecastClient.getError() != "") {
+    html.p(PSTR("<p>"));
+    html.p(T(T_FC_FAILED));
+    html.e(forecastClient.getError());
+    html.p(PSTR("</p>"));
+  }
+  if (forecastClient.lastUpdate() == 0) {
+    if (forecastClient.getError() == "") {
+      html.p(PSTR("<p>"));
+      html.p(T(T_FC_WAITING));
+      html.p(PSTR("</p>"));
+    }
+    html.p(PSTR("</section>"));
+    return;
+  }
+  evaluateAlerts();
+  html.p(PSTR("<ol>"));
+  if (alertCount == 0) {
+    html.p(PSTR("<li class=m>"));
+    html.p(T(T_FC_NONE));
+    html.p(PSTR("</li>"));
+  }
+  for (int i = 0; i < alertCount; i++) {
+    html.p(PSTR("<li>"));
+    html.p(alertEmoji(alerts[i].type));
+    html.p(PSTR(" "));
+    html.e(alerts[i].text);
+    html.p(PSTR("</li>"));
+  }
+  html.p(PSTR("</ol><dl>"));
+  for (int offset = 0; offset < 2; offset++) {
+    String summary = daySummary(offset);
+    if (summary == "") continue;
+    html.p(PSTR("<div style=\"grid-column:span 3\"><dt>"));
+    html.p(T(offset == 0 ? T_TODAY : T_TOMORROW));
+    html.p(PSTR("</dt><dd>"));
+    html.e(summary);
+    html.p(PSTR("</dd></div>"));
+  }
+  html.p(PSTR("</dl></section>"));
+}
+
+void handleForecastConfigure() {
+  pageStart(TF(T_NAV_FORECAST), PAGE_FORECAST, 0);
+  if (server.hasArg("test")) {
+    html.p(PSTR("<p class=ok>"));
+    html.p(T(displayOn ? T_FC_TEST_SENT : T_FC_TEST_OFF));
+    html.p(PSTR("</p>"));
+  }
+  html.p(PSTR("<form method=post action=\"/saveforecast\"><section class=c><h2>"));
+  html.p(T(T_NAV_FORECAST));
+  html.p(PSTR("</h2>"));
+  // The other sections fade out while the main switch is off (they keep their values).
+  html.p(PSTR("<label class=t><span>"));
+  html.p(T(T_FC_ENABLE));
+  html.p(PSTR("</span><input type=checkbox name=fcon onchange=\"document.getElementById('fx').style.opacity=this.checked?1:.45\""));
+  html.p(FORECAST_ENABLED ? PSTR(" checked></label>") : PSTR("></label>"));
+  html.p(PSTR("<p class=m>"));
+  html.p(T(T_FC_NOTE));
+  html.p(PSTR("</p></section><div id=fx"));
+  html.p(FORECAST_ENABLED ? PSTR(">") : PSTR(" style=opacity:.45>"));
+
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_FC_ALERTS));
+  html.p(PSTR("</h2>"));
+  checkboxRow(PSTR("fcrain"), T(T_FC_RAIN), ALERT_RAIN);
+  checkboxRow(PSTR("fcstop"), T(T_FC_STOP), ALERT_RAIN_STOP);
+  checkboxRow(PSTR("fcstorm"), T(T_FC_STORM), ALERT_STORM);
+  checkboxRow(PSTR("fcwind"), T(T_FC_WIND), ALERT_WIND);
+  html.p(PSTR("<label><span>"));
+  html.p(T(T_FC_WIND_FROM));
+  html.p(PSTR("</span><select name=fcwindkmh>"));
+  static const uint8_t GUSTS[] = {40, 50, 60, 70, 80, 90};
+  for (uint8_t kmh : GUSTS) {
+    option(String(kmh), windText(kmh), ALERT_WIND_KMH == kmh);
+  }
+  html.p(PSTR("</select></label>"));
+  checkboxRow(PSTR("fcfrost"), T(T_FC_FROST), ALERT_FROST);
+  checkboxRow(PSTR("fcchange"), T(T_FC_CHANGE), ALERT_CHANGE);
+  html.p(PSTR("</section>"));
+
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_FC_SUMMARIES));
+  html.p(PSTR("</h2>"));
+  checkboxRow(PSTR("fctoday"), T(T_FC_TODAY), SUMMARY_TODAY);
+  checkboxRow(PSTR("fctomorrow"), T(T_FC_TOMORROW), SUMMARY_TOMORROW);
+  html.p(PSTR("</section>"));
+
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_FC_NOTICE));
+  html.p(PSTR("</h2>"));
+  checkboxRow(PSTR("fcbeep"), T(T_FC_BEEP), ALERT_BEEP);
+  checkboxRow(PSTR("fcflash"), T(T_FC_FLASH), ALERT_FLASH);
+  checkboxRow(PSTR("fcanim"), T(T_FC_ANIM), ALERT_ANIMATION);
+  html.p(PSTR("<p class=m>"));
+  html.p(T(T_FC_NOTICE_NOTE));
+  html.p(PSTR("</p></section></div>"));
+  saveButton();
+  html.p(PSTR("<section class=c><div class=k>"));
+  actionButton(PSTR("/testalert"), T(T_FC_TEST), PSTR("b"), nullptr);
+  html.p(PSTR("</div></section>"));
+  pageEnd();
+}
+
+void handleSaveForecast() {
+  FORECAST_ENABLED = server.hasArg(F("fcon"));
+  ALERT_RAIN = server.hasArg(F("fcrain"));
+  ALERT_RAIN_STOP = server.hasArg(F("fcstop"));
+  ALERT_STORM = server.hasArg(F("fcstorm"));
+  ALERT_WIND = server.hasArg(F("fcwind"));
+  if (server.hasArg(F("fcwindkmh"))) {
+    ALERT_WIND_KMH = server.arg(F("fcwindkmh")).toInt();
+  }
+  ALERT_FROST = server.hasArg(F("fcfrost"));
+  ALERT_CHANGE = server.hasArg(F("fcchange"));
+  SUMMARY_TODAY = server.hasArg(F("fctoday"));
+  SUMMARY_TOMORROW = server.hasArg(F("fctomorrow"));
+  ALERT_BEEP = server.hasArg(F("fcbeep"));
+  ALERT_FLASH = server.hasArg(F("fcflash"));
+  ALERT_ANIMATION = server.hasArg(F("fcanim"));
+  writeCityIds();  // also sanitizes the numbers
+  if (FORECAST_ENABLED && forecastClient.lastUpdate() == 0) {
+    forecastClient.update();
+  }
+  redirectTo(F("/configureforecast?ok"));
+}
+
+// "Try an alert": the beep, flash, animation and text of a new rain alert, right now.
+void handleTestAlert() {
+  if (displayOn) {
+    scrolling = false;
+    stopShow();
+    showTestAlert();
+  }
+  redirectTo(F("/configureforecast?test"));
+}
+
+//************************************************************
 // Firmware update
 //************************************************************
 
@@ -1064,6 +1229,24 @@ void handleApiStatus() {
     JsonObject it = headlines.add<JsonObject>();
     it["title"] = newsClient.getTitle(i);
     it["age_min"] = newsClient.getPublished(i) ? (long)(time(nullptr) - newsClient.getPublished(i)) / 60 : -1;
+  }
+
+  JsonObject forecast = doc["forecast"].to<JsonObject>();
+  forecast["enabled"] = FORECAST_ENABLED;
+  forecast["error"] = forecastClient.getError();
+  forecast[F("last_update_s_ago")] = forecastClient.lastUpdate() ? (long)(time(nullptr) - forecastClient.lastUpdate()) : -1;
+  evaluateAlerts();
+  JsonArray alertList = forecast["alerts"].to<JsonArray>();
+  for (int i = 0; i < alertCount; i++) {
+    alertList.add(alerts[i].text);
+  }
+  forecast["today"] = daySummary(0);
+  forecast["tomorrow"] = daySummary(1);
+  JsonArray rain = forecast[F("rain_15min")].to<JsonArray>();
+  for (int i = 0; i < forecastClient.slotCount(); i++) {
+    JsonObject slot = rain.add<JsonObject>();
+    slot["end"] = forecastClient.slotTime(i);
+    slot["mm"] = forecastClient.slotRain(i);
   }
 
   JsonObject octoprint = doc["octoprint"].to<JsonObject>();

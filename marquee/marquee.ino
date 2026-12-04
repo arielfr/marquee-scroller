@@ -81,6 +81,9 @@ NewsClient newsClient;
 String newsLabel = "";  // newspaper name from NewsSources.h, shown before the headlines
 int newsIndex = 0;
 
+// Forecast for the alerts and summaries (alerts.ino)
+ForecastClient forecastClient;
+
 // Weather Client
 String weatherLanguage = "es";
 OpenWeatherMapClient weatherClient(APIKEY, LATITUDE, LONGITUDE, 1, IS_METRIC, weatherLanguage);
@@ -270,6 +273,11 @@ void loop() {
     MDNS.update();
   }
 
+  if (showBusy()) {
+    // Beep, flash or animation before an alert (alerts.ino)
+    checkDisplay();
+    return;
+  }
   if (scrolling) {
     // The text uses the whole display: advance it and come back on the next pass.
     scrollStep();
@@ -306,7 +314,7 @@ void loop() {
       displayRefreshCount--;
       if (displayRefreshCount <= 0) {
         displayRefreshCount = minutesBetweenScrolling;
-        startScroll(buildScrollMessage());
+        showScroll(buildScrollMessage());
         return;
       }
     }
@@ -323,6 +331,7 @@ String buildScrollMessage() {
   String msg;
   msg.reserve(256);
   msg += F(" ");
+  msg += forecastScrollText();  // alerts and the today / tomorrow summary (alerts.ino)
 
   if (SHOW_DATE) {
     msg += TF(dayId(weekday()));
@@ -470,6 +479,10 @@ void getWeatherData() //client function to send/receive GET request data.
     }
   }
 
+  if (FORECAST_ENABLED && displayOn) {
+    forecastClient.update();
+  }
+
   // The time itself is kept in sync by NTP in the background (see TimeFormat.cpp)
   lastEpoch = now();
 
@@ -595,6 +608,7 @@ void enableDisplay(boolean enable) {
   } else {
     matrix.shutdown(true);
     scrolling = false;
+    stopShow();
     Serial.println(String(F("El Display fue apagado: ")) + String(now()));
     displayOffEpoch = lastEpoch;
   }
@@ -729,6 +743,19 @@ void writeCityIds() {
     f.println("SHOW_HIGHLOW=" + String(SHOW_HIGHLOW));
     f.println("SHOW_DATE=" + String(SHOW_DATE));
     f.println(String(F("language=")) + FPSTR(T(T_HTML_LANG)));
+    f.print(F("fcOn=")); f.println(FORECAST_ENABLED);
+    f.print(F("fcRain=")); f.println(ALERT_RAIN);
+    f.print(F("fcStop=")); f.println(ALERT_RAIN_STOP);
+    f.print(F("fcStorm=")); f.println(ALERT_STORM);
+    f.print(F("fcWind=")); f.println(ALERT_WIND);
+    f.print(F("fcWindKmh=")); f.println(ALERT_WIND_KMH);
+    f.print(F("fcFrost=")); f.println(ALERT_FROST);
+    f.print(F("fcChange=")); f.println(ALERT_CHANGE);
+    f.print(F("fcTomorrow=")); f.println(SUMMARY_TOMORROW);
+    f.print(F("fcToday=")); f.println(SUMMARY_TODAY);
+    f.print(F("fcBeep=")); f.println(ALERT_BEEP);
+    f.print(F("fcFlash=")); f.println(ALERT_FLASH);
+    f.print(F("fcAnim=")); f.println(ALERT_ANIMATION);
   }
   f.close();
   readCityIds();
@@ -883,6 +910,21 @@ void readCityIds() {
       code.trim();
       uiLang = langFromCode(code);
     }
+    readFlag(line, F("fcOn="), FORECAST_ENABLED);
+    readFlag(line, F("fcRain="), ALERT_RAIN);
+    readFlag(line, F("fcStop="), ALERT_RAIN_STOP);
+    readFlag(line, F("fcStorm="), ALERT_STORM);
+    readFlag(line, F("fcWind="), ALERT_WIND);
+    readFlag(line, F("fcFrost="), ALERT_FROST);
+    readFlag(line, F("fcChange="), ALERT_CHANGE);
+    readFlag(line, F("fcTomorrow="), SUMMARY_TOMORROW);
+    readFlag(line, F("fcToday="), SUMMARY_TODAY);
+    readFlag(line, F("fcBeep="), ALERT_BEEP);
+    readFlag(line, F("fcFlash="), ALERT_FLASH);
+    readFlag(line, F("fcAnim="), ALERT_ANIMATION);
+    if (line.startsWith(F("fcWindKmh="))) {
+      ALERT_WIND_KMH = line.substring(10).toInt();
+    }
     if (line.indexOf("SHOW_DATE=") >= 0) {
       SHOW_DATE = line.substring(line.lastIndexOf("SHOW_DATE=") + 10).toInt();
     }
@@ -896,7 +938,15 @@ void readCityIds() {
   weatherClient.setMetric(IS_METRIC);
   weatherClient.setLang(FPSTR(T(T_OWM_LANG)));
   weatherClient.updateLocation(LATITUDE, LONGITUDE);
+  forecastClient.setLocation(LATITUDE, LONGITUDE);
   printerClient.updateOctoPrintClient(OctoPrintApiKey, OctoPrintServer, OctoPrintPort, OctoAuthUser, OctoAuthPass);
+}
+
+// "key=1" / "key=0" line of conf.txt -> flag (other lines leave it as it is).
+void readFlag(const String& line, const __FlashStringHelper* key, boolean& flag) {
+  if (line.startsWith(key)) {
+    flag = line.substring(strlen_P((PGM_P)key)).toInt();
+  }
 }
 
 // Starts scrolling a text; loop() advances it with scrollStep().
@@ -923,9 +973,21 @@ boolean scrollStep() {
   int letter = scrollFrame / width;
   int x = (matrix.width() - 1) - scrollFrame % width;
   int y = (matrix.height() - 8) / 2; // center the text vertically
+  boolean iconDrawn = false;  // an icon takes two cells: draw it once
   while (x + width - spacer >= 0 && letter >= 0) {
     if (letter < (int)scrollText.length()) {
-      matrix.drawChar(x, y, scrollText[letter], HIGH, LOW, 1);
+      char c = scrollText[letter];
+      if (isIconCell(c)) {
+        uint8_t cell = (uint8_t)c - ICON_CELL;
+        boolean second = cell % 2 == 1;  // right half: the icon starts one cell to the left
+        if (!iconDrawn) {
+          drawIcon(cell / 2, second ? x - width : x, y, millis() / 120);
+        }
+        iconDrawn = !iconDrawn && second;
+      } else {
+        iconDrawn = false;
+        matrix.drawChar(x, y, c, HIGH, LOW, 1);
+      }
     }
     letter--;
     x -= width;
@@ -997,6 +1059,7 @@ void sanitizeSettings() {
     NEWS_HOURS = 3;
   }
   NEWS_COUNT = constrain(NEWS_COUNT, 1, NEWS_MAX_ITEMS);
+  ALERT_WIND_KMH = constrain(ALERT_WIND_KMH, 30, 120);
   if (OctoPrintPort < 1 || OctoPrintPort > 65535) {
     OctoPrintPort = 80;
   }
