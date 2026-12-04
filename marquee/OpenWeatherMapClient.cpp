@@ -25,7 +25,7 @@ SOFTWARE.
 #include "math.h"
 #include "I18n.h"
 
-OpenWeatherMapClient::OpenWeatherMapClient(String ApiKey, String latitude, String longitude, int cityCount, boolean isMetric, String lang) {
+OpenWeatherMapClient::OpenWeatherMapClient(String ApiKey, String latitude, String longitude, boolean isMetric, String lang) {
   myApiKey = ApiKey;
   myLatitude = latitude;
   myLongitude = longitude;
@@ -48,7 +48,6 @@ void OpenWeatherMapClient::updateWeather() {
   String apiGetData = "GET /data/2.5/weather?lat=" + myLatitude + "&lon=" + myLongitude + "&units=" + units + "&lang=" + language + "&appid=" + myApiKey + " HTTP/1.1";
 
   Serial.println(F("Getting Weather Data"));
-  weathers[0].cached = false;
   weathers[0].error = "";
   if (weatherClient.connect(servername, 80)) {  //starts client connection, checks for connection
     weatherClient.println(apiGetData);
@@ -98,16 +97,14 @@ void OpenWeatherMapClient::updateWeather() {
   // Parse JSON object (only the fields used below are kept in memory)
   JsonDocument filter;
   filter["coord"] = true;
-  filter["dt"] = true;
   filter["name"] = true;
   filter["sys"]["country"] = true;
+  filter["sys"]["sunrise"] = true;
+  filter["sys"]["sunset"] = true;
   filter["main"] = true;
-  filter["weather"][0]["main"] = true;
-  filter["weather"][0]["id"] = true;
   filter["weather"][0]["description"] = true;
   filter["weather"][0]["icon"] = true;
   filter["wind"] = true;
-  filter["timezone"] = true;
   filter["message"] = true;
   JsonDocument root;
   DeserializationError parseError = deserializeJson(root, weatherClient, DeserializationOption::Filter(filter));
@@ -120,7 +117,6 @@ void OpenWeatherMapClient::updateWeather() {
 
   if (!root["main"].is<JsonObject>()) {
     Serial.println(F("Error Does not look like we got the data"));
-    weathers[0].cached = true;
     weathers[0].error = jsonText(root["message"]);
     Serial.println(String(F("Error: ")) + weathers[0].error);
     return;
@@ -128,21 +124,19 @@ void OpenWeatherMapClient::updateWeather() {
   
   weathers[0].lat = jsonText(root["coord"]["lat"]);
   weathers[0].lon = jsonText(root["coord"]["lon"]);
-  weathers[0].dt = jsonText(root["dt"]);
   weathers[0].city = jsonText(root["name"]);
   weathers[0].country = jsonText(root["sys"]["country"]);
+  weathers[0].sunrise = root["sys"]["sunrise"].as<uint32_t>();
+  weathers[0].sunset = root["sys"]["sunset"].as<uint32_t>();
   weathers[0].temp = jsonText(root["main"]["temp"]);
   weathers[0].humidity = jsonText(root["main"]["humidity"]);
-  weathers[0].condition = jsonText(root["weather"][0]["main"]);
   weathers[0].wind = jsonText(root["wind"]["speed"]);
-  weathers[0].weatherId = jsonText(root["weather"][0]["id"]);
   weathers[0].description = jsonText(root["weather"][0]["description"]);
   weathers[0].icon = jsonText(root["weather"][0]["icon"]);
   weathers[0].pressure = jsonText(root["main"]["pressure"]);
   weathers[0].direction = jsonText(root["wind"]["deg"]);
   weathers[0].high = jsonText(root["main"]["temp_max"]);
   weathers[0].low = jsonText(root["main"]["temp_min"]);
-  weathers[0].timeZone = jsonText(root["timezone"]);  // OpenWeatherMap sends it at the top level
 
   if (units == "metric") {
     // convert to kph from m/s
@@ -157,18 +151,14 @@ void OpenWeatherMapClient::updateWeather() {
   
   Serial.println(String(F("lat: ")) + weathers[0].lat);
   Serial.println(String(F("lon: ")) + weathers[0].lon);
-  Serial.println(String(F("dt: ")) + weathers[0].dt);
   Serial.println(String(F("city: ")) + weathers[0].city);
   Serial.println(String(F("country: ")) + weathers[0].country);
   Serial.println(String(F("temp: ")) + weathers[0].temp);
   Serial.println(String(F("humidity: ")) + weathers[0].humidity);
-  Serial.println(String(F("condition: ")) + weathers[0].condition);
   Serial.println(String(F("wind: ")) + weathers[0].wind);
   Serial.println(String(F("direction: ")) + weathers[0].direction);
-  Serial.println(String(F("weatherId: ")) + weathers[0].weatherId);
   Serial.println(String(F("description: ")) + weathers[0].description);
   Serial.println(String(F("icon: ")) + weathers[0].icon);
-  Serial.println(String(F("timezone: ")) + String(getTimeZone(0)));
   Serial.println();
 }
 
@@ -198,10 +188,6 @@ String OpenWeatherMapClient::getLon(int index) {
   return weathers[index].lon;
 }
 
-String OpenWeatherMapClient::getDt(int index) {
-  return weathers[index].dt;
-}
-
 String OpenWeatherMapClient::getCity(int index) {
   return weathers[index].city;
 }
@@ -224,10 +210,6 @@ String OpenWeatherMapClient::getHumidity(int index) {
 
 String OpenWeatherMapClient::getHumidityRounded(int index) {
   return roundValue(getHumidity(index));
-}
-
-String OpenWeatherMapClient::getCondition(int index) {
-  return weathers[index].condition;
 }
 
 String OpenWeatherMapClient::getWind(int index) {
@@ -260,10 +242,6 @@ String OpenWeatherMapClient::getWindRounded(int index) {
   return roundValue(getWind(index));
 }
 
-String OpenWeatherMapClient::getWeatherId(int index) {
-  return weathers[index].weatherId;
-}
-
 String OpenWeatherMapClient::getDescription(int index) {
   return weathers[index].description;
 }
@@ -287,123 +265,14 @@ String OpenWeatherMapClient::getIcon(int index) {
   return weathers[index].icon;
 }
 
-boolean OpenWeatherMapClient::getCached() {
-  return weathers[0].cached;
-}
-
 String OpenWeatherMapClient::getError() {
   return weathers[0].error;
 }
 
-String OpenWeatherMapClient::getWeekDay(int index, float offset) {
-  String rtnValue = "";
-  long epoc = weathers[index].dt.toInt();
-  long day = 0;
-  if (epoc != 0) { 
-    day = (((epoc + (3600 * (int)offset)) / 86400) + 4) % 7;
-    switch (day) {
-      case 0:
-        rtnValue = F("Domingo");
-        break;
-      case 1:
-        rtnValue = F("Lunes");
-        break;
-      case 2:
-        rtnValue = F("Martes");
-        break;
-      case 3:
-        rtnValue = F("Miercoles");
-        break;
-      case 4:
-        rtnValue = F("Jueves");
-        break;
-      case 5:
-        rtnValue = F("Viernes");
-        break;
-      case 6:
-        rtnValue = F("Sabado");
-        break;
-      default:
-        break;
-    }
-  }
-  return rtnValue;
+uint32_t OpenWeatherMapClient::getSunrise() {
+  return weathers[0].sunrise;
 }
 
-int OpenWeatherMapClient::getTimeZone(int index) {
-  int rtnValue = weathers[index].timeZone.toInt();
-  if (rtnValue != 0) {
-    rtnValue = rtnValue / 3600;
-  }
-  return rtnValue;
-}
-
-String OpenWeatherMapClient::getWeatherIcon(int index) {
-  int id = getWeatherId(index).toInt();
-  String W = ")";
-  switch(id)
-  {
-    case 800: W = "B"; break;
-    case 801: W = "Y"; break;
-    case 802: W = "H"; break;
-    case 803: W = "H"; break;
-    case 804: W = "Y"; break;
-    
-    case 200: W = "0"; break;
-    case 201: W = "0"; break;
-    case 202: W = "0"; break;
-    case 210: W = "0"; break;
-    case 211: W = "0"; break;
-    case 212: W = "0"; break;
-    case 221: W = "0"; break;
-    case 230: W = "0"; break;
-    case 231: W = "0"; break;
-    case 232: W = "0"; break;
-    
-    case 300: W = "R"; break;
-    case 301: W = "R"; break;
-    case 302: W = "R"; break;
-    case 310: W = "R"; break;
-    case 311: W = "R"; break;
-    case 312: W = "R"; break;
-    case 313: W = "R"; break;
-    case 314: W = "R"; break;
-    case 321: W = "R"; break;
-    
-    case 500: W = "R"; break;
-    case 501: W = "R"; break;
-    case 502: W = "R"; break;
-    case 503: W = "R"; break;
-    case 504: W = "R"; break;
-    case 511: W = "R"; break;
-    case 520: W = "R"; break;
-    case 521: W = "R"; break;
-    case 522: W = "R"; break;
-    case 531: W = "R"; break;
-    
-    case 600: W = "W"; break;
-    case 601: W = "W"; break;
-    case 602: W = "W"; break;
-    case 611: W = "W"; break;
-    case 612: W = "W"; break;
-    case 615: W = "W"; break;
-    case 616: W = "W"; break;
-    case 620: W = "W"; break;
-    case 621: W = "W"; break;
-    case 622: W = "W"; break;
-    
-    case 701: W = "M"; break;
-    case 711: W = "M"; break;
-    case 721: W = "M"; break;
-    case 731: W = "M"; break;
-    case 741: W = "M"; break;
-    case 751: W = "M"; break;
-    case 761: W = "M"; break;
-    case 762: W = "M"; break;
-    case 771: W = "M"; break;
-    case 781: W = "M"; break;
-    
-    default:break; 
-  }
-  return W;
+uint32_t OpenWeatherMapClient::getSunset() {
+  return weathers[0].sunset;
 }

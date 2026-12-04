@@ -28,26 +28,18 @@
 #include "Settings.h"
 #include "I18n.h"
 
-#define VERSION "2.17"
+#define VERSION "3.0"
 
 #define HOSTNAME "CLOCK-"   // WiFi setup hotspot: CLOCK-<chip id>
 #define MDNS_NAME "clock"  // http://clock.local, OTA and DHCP hostname
 #define WIFI_PORTAL_TIMEOUT_S 180  // setup hotspot stays open 3 minutes, then restart and retry
+#define NIGHT_GRACE_MIN 5  // started during night mode: the display stays on this long first
 #define CONFIG "/conf.txt"
 #define BUZZER_PIN  D2
 
-/* Useful Constants */
-#define SECS_PER_MIN  (60UL)
-#define SECS_PER_HOUR (3600UL)
-#define SECS_PER_DAY  (SECS_PER_HOUR * 24L)
+// (SECS_PER_MIN, numberOfSeconds()... come from TimeLib)
 
-/* Useful Macros for getting elapsed time */
-#define numberOfSeconds(_time_) (_time_ % SECS_PER_MIN)
-#define numberOfMinutes(_time_) ((_time_ / SECS_PER_MIN) % SECS_PER_MIN)
-#define numberOfHours(_time_) (( _time_% SECS_PER_DAY) / SECS_PER_HOUR)
-#define elapsedDays(_time_) ( _time_ / SECS_PER_DAY)
-
-//declairing prototypes
+// prototypes
 void configModeCallback (WiFiManager *myWiFiManager);
 int8_t getWifiQuality();
 
@@ -72,9 +64,14 @@ int scrollFrame = 0;
 int scrollFrames = 0;
 unsigned long lastScrollStep = 0;
 boolean scrolling = false;
+boolean offAfterScroll = false;
+boolean bootServicesUp = false;
+uint32_t matrixRefreshes = 0;  // times the LED chips were configured again (refreshMatrix())
+unsigned long nightGraceUntil = 0;  // millis(): night mode waits until then after a start-up  // web server running: start-up waits answer it (boot.ino)  // night mode: turn the display off when the text ends
 
 // What the clock currently shows: it is redrawn only when this changes.
 String lastClockDrawn = "";
+String lastFace = "";  // clock text last drawn, for the digit roll
 
 // News Client
 NewsClient newsClient;
@@ -86,7 +83,7 @@ ForecastClient forecastClient;
 
 // Weather Client
 String weatherLanguage = "es";
-OpenWeatherMapClient weatherClient(APIKEY, LATITUDE, LONGITUDE, 1, IS_METRIC, weatherLanguage);
+OpenWeatherMapClient weatherClient(APIKEY, LATITUDE, LONGITUDE, IS_METRIC, weatherLanguage);
 
 // (some) Default Weather Settings
 boolean SHOW_DATE = false;
@@ -96,6 +93,9 @@ boolean SHOW_HUMIDITY = true;
 boolean SHOW_WIND = true;
 boolean SHOW_PRESSURE = false;
 boolean SHOW_HIGHLOW = true;
+boolean SHOW_SUN = true;   // next sunrise / sunset (sky.ino)
+boolean SHOW_MOON = true;  // moon phase (sky.ino)
+boolean HOUR_SWEEP = true;          // a line of light sweeps the display on the hour
 
 // OctoPrint Client
 OctoPrintClient printerClient(OctoPrintApiKey, OctoPrintServer, OctoPrintPort, OctoAuthUser, OctoAuthPass);
@@ -142,13 +142,13 @@ void setup() {
   // Initialize digital pin for LED
   pinMode(externalLight, OUTPUT);
 
-  //New Line to clear from start garbage
+  // new line after the boot garbage of the serial port
   Serial.println();
 
   readCityIds();
 
   Serial.println(String(F("Numero de LEDS a mostrar: ")) + String(numberOfHorizontalDisplays));
-  // initialize dispaly
+  // initialize display
   matrix.setIntensity(0); // Use a value between 0 and 15 for brightness
 
   int maxPos = numberOfHorizontalDisplays * numberOfVerticalDisplays;
@@ -161,51 +161,27 @@ void setup() {
   Serial.println(F("Matriz creada"));
   matrix.fillScreen(LOW); // show black
   matrix.cp437(true);  // font glyph numbering used by forDisplay() (e.g. the degree sign)
-  centerPrint(TF(D_HELLO));
+  bootLedTest();  // LED test with the start-up melody, ends on "hola" (boot.ino)
 
-  tone(BUZZER_PIN, 415, 500);
-  delay(500 * 1.3);
-  tone(BUZZER_PIN, 466, 500);
-  delay(500 * 1.3);
-  tone(BUZZER_PIN, 370, 1000);
-  delay(1000 * 1.3);
-  noTone(BUZZER_PIN);
-
-  for (int inx = 0; inx <= 15; inx++) {
-    matrix.setIntensity(inx);
-    delay(100);
-  }
-  for (int inx = 15; inx >= 0; inx--) {
-    matrix.setIntensity(inx);
-    delay(60);
-  }
-  delay(1000);
-  matrix.setIntensity(displayIntensity);
-  //noTone(BUZZER_PIN);
-
-  //WiFiManager
-  //Local intialization. Once its business is done, there is no need to keep it around
+  // WiFiManager: only needed here (setup hotspot when there is no known network)
   WiFiManager wifiManager;
-
-  // Uncomment for testing wifi manager
-  //wifiManager.resetSettings();
   wifiManager.setAPCallback(configModeCallback);
   // Without a timeout a power cut leaves the clock stuck in the setup hotspot
   // (the router boots slower than the clock). autoConnect() returns false and we restart.
   wifiManager.setConfigPortalTimeout(WIFI_PORTAL_TIMEOUT_S);
   WiFi.hostname(MDNS_NAME);
 
-  //Custom Station (client) Static IP Configuration - Set custom IP for your Network (IP, Gateway, Subnet mask)
-  //wifiManager.setSTAStaticIPConfig(IPAddress(192,168,0,99), IPAddress(192,168,0,1), IPAddress(255,255,255,0));
-
   String hostname(HOSTNAME);
   hostname += String(ESP.getChipId(), HEX);
-  if (!wifiManager.autoConnect((const char *)hostname.c_str())) {// new addition
+  // The saved network first, with the WiFi animation; without one (or if it does not answer)
+  // WiFiManager opens the setup hotspot.
+  if (!bootConnectWifi(20000) && !wifiManager.autoConnect((const char *)hostname.c_str())) {
     delay(3000);
     WiFi.disconnect(true);
     ESP.reset();
     delay(5000);
   }
+  bootShowConnected();  // WiFi icon + check mark (boot.ino)
 
   // Time comes from NTP; the zone rules (incl. daylight saving) were applied by readCityIds()
   startNtpClock();
@@ -247,21 +223,26 @@ void setup() {
       MDNS.begin(MDNS_NAME);  // ArduinoOTA starts mDNS when OTA is enabled
     }
     MDNS.addService("http", "tcp", WEBSERVER_PORT);
+    bootServicesUp = true;
     Serial.println(F("Servidor iniciado"));
     // Print the IP address
     String webAddress = "http://" + WiFi.localIP().toString() + ":" + String(WEBSERVER_PORT) + "/";
     Serial.println(String(F("Use this URL : ")) + webAddress);
-    scrollMessage(" v" + String(VERSION) + "  IP: " + WiFi.localIP().toString() + "  " + String(MDNS_NAME) + ".local  ");
+    scrollMessage(" v" + String(VERSION) + "  " + iconText(ICON_WIFI) + WiFi.localIP().toString() + "  " + iconText(ICON_HOME) + String(MDNS_NAME) + ".local  ");
   } else {
     Serial.println(F("La interfaz Web esta desactivada"));
     scrollMessage(TF(D_WEB_OFF));
   }
 
+  bootRollToTime();  // "--:--" until NTP answers, then the digits roll into the time (boot.ino)
   flashLED(1, 500);
+  // Restarted (or plugged in) at night: show the clock a few minutes before night mode turns
+  // the display off, so it doesn't go dark right after starting.
+  nightGraceUntil = millis() + NIGHT_GRACE_MIN * 60000UL;
 }
 
 //************************************************************
-// Main Looop
+// Main loop
 //************************************************************
 void loop() {
   if (WEBSERVER_ENABLED) {
@@ -273,10 +254,8 @@ void loop() {
     MDNS.update();
   }
 
-  if (showBusy()) {
-    // Beep, flash or animation before an alert (alerts.ino)
-    checkDisplay();
-    return;
+  if (runPendingCelebration()) {
+    return;  // "Try" of a special date (web)
   }
   if (scrolling) {
     // The text uses the whole display: advance it and come back on the next pass.
@@ -290,9 +269,15 @@ void loop() {
     getWeatherData();
   }
   checkDisplay(); // this will see if we need to turn it on or off for night mode.
+  if (scrolling) {
+    return;  // night mode started its "good night": nothing may replace it
+  }
 
   if (lastMinute != zeroPad(minute())) {
     lastMinute = zeroPad(minute());
+    if (displayOn) {
+      refreshMatrix();  // once a minute, so a glitch of the LED chips never lasts
+    }
 
     if (OCTOPRINT_ENABLED) {
       if (displayOn && ((printerClient.isOperational() || printerClient.isPrinting()) || printerCount == 0)) {
@@ -307,13 +292,23 @@ void loop() {
 
     // Nothing to scroll while the display is off (night mode)
     if (displayOn) {
+      if (HOUR_SWEEP && minute() == 0 && clockIsSet()) {
+        drawClock();   // the new hour rolls in first
+        hourSweep();
+      }
       if (weatherClient.getError() != "") {
-        startScroll(weatherClient.getError());
+        startScroll(errorText(weatherClient.getError()));
         return;
       }
+      // Special date: at 00:00 right away, and its animation before every text of the day
+      uint8_t party = celebrationsToday();
+      boolean midnight = party != 0 && hour() == 0 && minute() == 0;
       displayRefreshCount--;
-      if (displayRefreshCount <= 0) {
+      if (displayRefreshCount <= 0 || midnight) {
         displayRefreshCount = minutesBetweenScrolling;
+        if (party != 0) {
+          playCelebrations(party);
+        }
         showScroll(buildScrollMessage());
         return;
       }
@@ -331,6 +326,7 @@ String buildScrollMessage() {
   String msg;
   msg.reserve(256);
   msg += F(" ");
+  msg += celebrationGreetings(celebrationsToday());  // the greeting of the day goes first
   msg += forecastScrollText();  // alerts and the today / tomorrow summary (alerts.ino)
 
   if (SHOW_DATE) {
@@ -346,7 +342,7 @@ String buildScrollMessage() {
     msg += weatherClient.getCity(0) + F("  ");
   }
 
-  msg += temperature + getTempSymbol() + F("  ");
+  msg += iconText(ICON_TEMPERATURE) + temperature + getTempSymbol() + F("  ");
 
   //show high/low temperature
   if (SHOW_HIGHLOW) {
@@ -354,30 +350,34 @@ String buildScrollMessage() {
   }
 
   if (SHOW_CONDITION) {
-    msg += description + F("  ");
+    msg += iconText(weatherIcon(weatherClient.getIcon(0))) + description + F("  ");
   }
   if (SHOW_HUMIDITY) {
-    msg += String(TF(D_HUMIDITY)) + weatherClient.getHumidityRounded(0) + F("%  ");
+    msg += iconText(ICON_HUMIDITY) + TF(D_HUMIDITY) + weatherClient.getHumidityRounded(0) + F("%  ");
   }
   if (SHOW_WIND) {
-    msg += String(TF(D_WIND)) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
+    msg += iconText(ICON_WIND_ARROW) + TF(D_WIND) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
   }
   //line to show barometric pressure
   if (SHOW_PRESSURE) {
     msg += String(TF(D_PRESSURE)) + weatherClient.getPressure(0) + getPressureSymbol() + F("  ");
   }
+  msg += skyScrollText();  // sunrise / sunset and moon phase, as part of the weather
 
-  msg += marqueeMessage + F(" ");
+  if (marqueeMessage != "") {
+    msg += iconText(ICON_HEART) + marqueeMessage + F("  ");
+  }
 
   if (NEWS_ENABLED && newsClient.count() > 0) {
-    msg += F("  ");
+    // a newspaper before each headline
+    msg += F("  ") + iconText(ICON_NEWS);
     if (NEWS_PREFIX && newsLabel != "") {
       msg += newsLabel + F(": ");
     }
     if (NEWS_ALL) {
       for (int i = 0; i < newsClient.count(); i++) {
         if (i > 0) {
-          msg += F("  |  ");
+          msg += F("   ") + iconText(ICON_NEWS);
         }
         msg += newsClient.getTitle(i);
       }
@@ -391,7 +391,7 @@ String buildScrollMessage() {
     msg += F("  ");
   }
   if (OCTOPRINT_ENABLED && printerClient.isPrinting()) {
-    msg += String(F("  ")) + printerClient.getFileName() + F(" ");
+    msg += String(F("  ")) + iconText(ICON_PRINTER) + printerClient.getFileName() + F(" ");
     msg += String(F("(")) + printerClient.getProgressCompletion() + F("%)  ");
   }
   return msg;
@@ -400,6 +400,26 @@ String buildScrollMessage() {
 // Draws the clock, but only when what it shows changed (time, blinking ":", PM dot,
 // OctoPrint progress bar). Before, it was redrawn on every pass of loop().
 void drawClock() {
+  String currentTime = clockFace();
+  String shown = currentTime + "|" + String(IS_PM && isPM());
+  if (OCTOPRINT_ENABLED && OCTOPRINT_PROGRESS && printerClient.isPrinting()) {
+    shown += "|" + printerClient.getProgressCompletion();
+  }
+  if (shown == lastClockDrawn) {
+    return;
+  }
+  lastClockDrawn = shown;
+  if (digitsChanged(lastFace, currentTime)) {
+    rollClock(lastFace, currentTime);  // a new minute: the digits that change roll up
+  } else {
+    paintCentered(currentTime, true);
+    matrix.write();
+  }
+  lastFace = currentTime;
+}
+
+// What the clock shows: "HH:MM" (blinking colon), plus temperature or seconds on wide displays.
+String clockFace() {
   String currentTime = hourMinutes(false);
 
   if (numberOfHorizontalDisplays >= 8) {
@@ -416,23 +436,106 @@ void drawClock() {
       currentTime += secondsIndicator(false) + zeroPad(second());
     }
   }
+  return currentTime;
+}
 
-  String shown = currentTime + "|" + String(IS_PM && isPM());
-  if (OCTOPRINT_ENABLED && OCTOPRINT_PROGRESS && printerClient.isPrinting()) {
-    shown += "|" + printerClient.getProgressCompletion();
+// On the hour: a band of light crosses the display over the clock, left to right (~0.6 s).
+void hourSweep() {
+  String face = clockFace();
+  for (int x = -3; x <= matrix.width(); x++) {
+    paintCentered(face, true);
+    matrix.fillRect(x, 0, 2, 8, HIGH);   // the band
+    for (int r = 0; r < 8; r += 2) {     // a sparkling edge behind it
+      matrix.drawPixel(x - 1, r + (x & 1), HIGH);
+    }
+    matrix.write();
+    serviceWait(16);
   }
-  if (shown == lastClockDrawn) {
-    return;
+  paintCentered(face, true);
+  matrix.write();
+}
+
+// Night mode fade: the clock appears (in) or disappears (out) LED by LED in random order while
+// the brightness goes up or down (~1.4 s; the web server keeps answering meanwhile).
+void fadeClock(boolean in) {
+  const int total = matrix.width() * 8;
+  uint8_t hidden[16 * 8];  // one bit per LED (16 modules at most)
+  memset(hidden, in ? 0xFF : 0, sizeof(hidden));
+  int hiddenCount = in ? total : 0;
+  String face = clockFace();
+  const int STEPS = 30;
+  for (int s = 0; s <= STEPS; s++) {
+    int target = in ? total * (STEPS - s) / STEPS : total * s / STEPS;
+    while (hiddenCount < target) {
+      int i = random(total);
+      if (!(hidden[i / 8] & (1 << (i % 8)))) {
+        hidden[i / 8] |= 1 << (i % 8);
+        hiddenCount++;
+      }
+    }
+    while (hiddenCount > target) {
+      int i = random(total);
+      if (hidden[i / 8] & (1 << (i % 8))) {
+        hidden[i / 8] &= ~(1 << (i % 8));
+        hiddenCount--;
+      }
+    }
+    matrix.setIntensity(displayIntensity * (in ? s : STEPS - s) / STEPS);
+    paintCentered(face, true);
+    for (int i = 0; i < total; i++) {
+      if (hidden[i / 8] & (1 << (i % 8))) {
+        matrix.drawPixel(i / 8, i % 8, LOW);
+      }
+    }
+    matrix.write();
+    serviceWait(45);
   }
-  lastClockDrawn = shown;
-  matrix.fillScreen(LOW);
-  centerPrint(currentTime, true);
+  matrix.setIntensity(displayIntensity);
+  invalidateClock();
+}
+
+// True when some digit differs between two clock faces of the same length.
+boolean digitsChanged(const String& before, const String& after) {
+  if (before.length() == 0 || before.length() != after.length()) {
+    return false;
+  }
+  for (unsigned int i = 0; i < after.length(); i++) {
+    if (isDigit(before[i]) && isDigit(after[i]) && before[i] != after[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Odometer: every digit that changes slides up and the new one comes in from below
+// (8 frames, ~0.2 s). The rest of the clock stays still.
+void rollClock(const String& before, const String& after) {
+  int x0 = (matrix.width() - after.length() * width) / 2;
+  for (int sub = 1; sub <= 8; sub++) {
+    matrix.fillScreen(LOW);
+    for (unsigned int i = 0; i < after.length(); i++) {
+      int x = x0 + i * width;
+      char was = before[i], now = after[i];
+      if (isDigit(was) && isDigit(now) && was != now) {
+        matrix.drawChar(x, -sub, was, HIGH, HIGH, 1);  // (fg == bg: transparent)
+        matrix.drawChar(x, 8 - sub, now, HIGH, HIGH, 1);
+      } else {
+        matrix.drawChar(x, 0, now, HIGH, HIGH, 1);
+      }
+    }
+    paintClockExtras();
+    matrix.write();
+    if (sub < 8) {
+      serviceWait(22);
+    }
+  }
 }
 
 // Forces the clock to be redrawn on the next pass (after a scroll or anything else
 // that drew on the display).
 void invalidateClock() {
   lastClockDrawn = "";
+  lastFace = "";  // (no roll: whatever is on the display is not the clock)
 }
 
 String hourMinutes(boolean isRefresh) {
@@ -475,11 +578,15 @@ void getWeatherData() //client function to send/receive GET request data.
 
     weatherClient.updateWeather();
     if (weatherClient.getError() != "") {
-      startScroll(weatherClient.getError());
+      startScroll(errorText(weatherClient.getError()));
     }
   }
 
   if (FORECAST_ENABLED && displayOn) {
+    // loading column on the left: weather rows 7-5, forecast 4-3, news 2-0
+    matrix.drawPixel(0, 4, HIGH);
+    matrix.drawPixel(0, 3, HIGH);
+    matrix.write();
     forecastClient.update();
   }
 
@@ -508,7 +615,7 @@ void configModeCallback (WiFiManager *myWiFiManager) {
   Serial.println(F("Por favor conectar a AP"));
   Serial.println(myWiFiManager->getConfigPortalSSID());
   Serial.println(F("Para entrar a la configuracion del WIFI"));
-  scrollMessage(TF(D_CONNECT_AP) + String(myWiFiManager->getConfigPortalSSID()));
+  scrollMessage(String(F(" ")) + iconText(ICON_PHONE) + TF(D_CONNECT_AP) + String(myWiFiManager->getConfigPortalSSID()));
   centerPrint("wifi");
 }
 
@@ -594,21 +701,32 @@ int getMinutesFromLastDisplay() {
   return minutes;
 }
 
+// Sends the whole configuration to the MAX7219 chips again (they can't be read back). A dip
+// in the 5 V supply (many LEDs at high brightness, a weak USB charger) resets them to their
+// power-on state: off, scanning one row. Without this the display stayed black although the
+// clock kept "drawing" on it.
+void refreshMatrix() {
+  matrix.reset();                       // display test off, all rows, no decoding, on
+  matrix.setIntensity(displayIntensity);
+  matrix.write();                       // the current picture again
+  matrixRefreshes++;
+}
+
 void enableDisplay(boolean enable) {
   displayOn = enable;
+  offAfterScroll = false;
   if (enable) {
     if (getMinutesFromLastDisplay() >= minutesBetweenDataRefresh) {
       // The display has been off longer than the minutes between refresh -- need to get fresh data
       lastEpoch = 0; // this should force a data pull of the weather
       displayOffEpoch = 0;  // reset
     }
-    matrix.shutdown(false);
+    refreshMatrix();  // (not just shutdown(false): the chips may have reset meanwhile)
     invalidateClock();
     Serial.println(String(F("El display fue prendido: ")) + String(now()));
   } else {
     matrix.shutdown(true);
     scrolling = false;
-    stopShow();
     Serial.println(String(F("El Display fue apagado: ")) + String(now()));
     displayOffEpoch = lastEpoch;
   }
@@ -646,14 +764,30 @@ void checkDisplay() {
   boolean shouldBeOn = (onAt < offAt) ? (nowAt >= onAt && nowAt < offAt)
                                       : (nowAt >= onAt || nowAt < offAt);
   int state = shouldBeOn ? 1 : 0;
+  if (!shouldBeOn && displayOn && millis() < nightGraceUntil) {
+    return;  // just started: night mode waits (the state is not taken, so it applies later)
+  }
   if (state == scheduledDisplayState) {
     return; // no switch since the last check: keep any manual change
   }
   scheduledDisplayState = state;
   if (shouldBeOn != displayOn) {
     Serial.println(String("Horario: ") + (shouldBeOn ? "prender" : "apagar") + F(" el display (") + zeroPad(hour()) + F(":") + zeroPad(minute()) + F(")"));
-    enableDisplay(shouldBeOn);
+    if (shouldBeOn) {
+      matrix.fillScreen(LOW);  // (the chips still hold last night's picture)
+      enableDisplay(true);
+      fadeClock(true);  // the clock appears LED by LED while the brightness goes up
+    } else {
+      // "Good night" with the sleeping moon, and off once it has gone by (scrollStep())
+      startScroll(String(F(" ")) + iconText(ICON_SLEEP) + TF(D_GOOD_NIGHT) + F("  "));
+      offAfterScroll = true;
+    }
   }
+}
+
+// Error text for the display: a "no WiFi" icon when the WiFi is down, a warning otherwise.
+String errorText(const String& error) {
+  return String(F(" ")) + iconText(WiFi.status() == WL_CONNECTED ? ICON_WARNING : ICON_NO_WIFI) + error;
 }
 
 // Mounts LittleFS. Firmware before 2.17 used SPIFFS on the same flash area: the first time
@@ -716,7 +850,6 @@ void writeCityIds() {
     f.println("scrollSpeed=" + String(displayScrollSpeed));
     f.println("isNews=" + String(NEWS_ENABLED));
     f.println("newsHours=" + String(NEWS_HOURS));
-    f.println("newsCount=" + String(NEWS_COUNT));
     f.println("newsAll=" + String(NEWS_ALL));
     f.println("newsPrefix=" + String(NEWS_PREFIX));
     f.println("newsWiden=" + String(NEWS_WIDEN));
@@ -742,6 +875,23 @@ void writeCityIds() {
     f.println("SHOW_PRESSURE=" + String(SHOW_PRESSURE));
     f.println("SHOW_HIGHLOW=" + String(SHOW_HIGHLOW));
     f.println("SHOW_DATE=" + String(SHOW_DATE));
+    f.print(F("SHOW_SUN=")); f.println(SHOW_SUN);
+    f.print(F("partyXmas=")); f.println(CELEBRATE_XMAS);
+    f.print(F("partyNewYear=")); f.println(CELEBRATE_NEW_YEAR);
+    f.print(F("partyPi=")); f.println(CELEBRATE_PI);
+    f.print(F("partySolstice=")); f.println(CELEBRATE_SOLSTICE);
+    f.print(F("partyHalloween=")); f.println(CELEBRATE_HALLOWEEN);
+    f.print(F("partyBirthdays=")); f.println(CELEBRATE_BIRTHDAYS);
+    for (int i = 0; i < birthdayCount; i++) {  // "bday=25/12|Ana"
+      f.print(F("bday="));
+      f.print(birthdays[i].day);
+      f.print('/');
+      f.print(birthdays[i].month);
+      f.print('|');
+      f.println(birthdays[i].name);
+    }
+    f.print(F("hourSweep=")); f.println(HOUR_SWEEP);
+    f.print(F("SHOW_MOON=")); f.println(SHOW_MOON);
     f.println(String(F("language=")) + FPSTR(T(T_HTML_LANG)));
     f.print(F("fcOn=")); f.println(FORECAST_ENABLED);
     f.print(F("fcRain=")); f.println(ALERT_RAIN);
@@ -754,8 +904,6 @@ void writeCityIds() {
     f.print(F("fcTomorrow=")); f.println(SUMMARY_TOMORROW);
     f.print(F("fcToday=")); f.println(SUMMARY_TODAY);
     f.print(F("fcBeep=")); f.println(ALERT_BEEP);
-    f.print(F("fcFlash=")); f.println(ALERT_FLASH);
-    f.print(F("fcAnim=")); f.println(ALERT_ANIMATION);
   }
   f.close();
   readCityIds();
@@ -769,6 +917,7 @@ void readCityIds() {
     writeCityIds();
     return;
   }
+  birthdayCount = 0;  // the list is read again from conf.txt
   File fr = LittleFS.open(CONFIG, "r");
   String line;
   while (fr.available()) {
@@ -800,9 +949,7 @@ void readCityIds() {
     if (line.startsWith(F("newsHours="))) {
       NEWS_HOURS = line.substring(10).toInt();
     }
-    if (line.startsWith(F("newsCount="))) {
-      NEWS_COUNT = line.substring(10).toInt();
-    }
+    // (newsCount= of older versions is ignored: always NEWS_MAX_ITEMS headlines)
     if (line.startsWith(F("newsAll="))) {
       NEWS_ALL = line.substring(8).toInt();
     }
@@ -910,6 +1057,23 @@ void readCityIds() {
       code.trim();
       uiLang = langFromCode(code);
     }
+    readFlag(line, F("SHOW_SUN="), SHOW_SUN);
+    readFlag(line, F("partyXmas="), CELEBRATE_XMAS);
+    readFlag(line, F("partyNewYear="), CELEBRATE_NEW_YEAR);
+    readFlag(line, F("partyPi="), CELEBRATE_PI);
+    readFlag(line, F("partySolstice="), CELEBRATE_SOLSTICE);
+    readFlag(line, F("partyHalloween="), CELEBRATE_HALLOWEEN);
+    readFlag(line, F("partyBirthdays="), CELEBRATE_BIRTHDAYS);
+    if (line.startsWith(F("bday="))) {
+      int bar = line.indexOf('|');
+      if (bar > 0) {
+        String name = line.substring(bar + 1);
+        name.trim();
+        addBirthday(line.substring(5, bar), name);
+      }
+    }
+    readFlag(line, F("hourSweep="), HOUR_SWEEP);
+    readFlag(line, F("SHOW_MOON="), SHOW_MOON);
     readFlag(line, F("fcOn="), FORECAST_ENABLED);
     readFlag(line, F("fcRain="), ALERT_RAIN);
     readFlag(line, F("fcStop="), ALERT_RAIN_STOP);
@@ -920,8 +1084,6 @@ void readCityIds() {
     readFlag(line, F("fcTomorrow="), SUMMARY_TOMORROW);
     readFlag(line, F("fcToday="), SUMMARY_TODAY);
     readFlag(line, F("fcBeep="), ALERT_BEEP);
-    readFlag(line, F("fcFlash="), ALERT_FLASH);
-    readFlag(line, F("fcAnim="), ALERT_ANIMATION);
     if (line.startsWith(F("fcWindKmh="))) {
       ALERT_WIND_KMH = line.substring(10).toInt();
     }
@@ -1000,6 +1162,11 @@ boolean scrollStep() {
     scrollText = "";
     matrix.setCursor(0, 0);
     invalidateClock();
+    if (offAfterScroll) {
+      offAfterScroll = false;
+      fadeClock(false);      // the clock comes back and fades away LED by LED
+      enableDisplay(false);  // night mode, after the "good night"
+    }
   }
   return scrolling;
 }
@@ -1025,24 +1192,33 @@ void centerPrint(String msg) {
 
 void centerPrint(String msg, boolean extraStuff) {
   int x = (matrix.width() - (msg.length() * width)) / 2;
-
-  // Print the static portions of the display before the main Message
   if (extraStuff) {
-    if (!IS_24HOUR && IS_PM && isPM()) {
-      matrix.drawPixel(matrix.width() - 1, 6, HIGH);
-    }
-
-    if (OCTOPRINT_ENABLED && OCTOPRINT_PROGRESS && printerClient.isPrinting()) {
-      int numberOfLightPixels = (printerClient.getProgressCompletion().toFloat() / float(100)) * (matrix.width() - 1);
-      matrix.drawFastHLine(0, 7, numberOfLightPixels, HIGH);
-    }
-    
+    paintClockExtras();
   }
-  
   matrix.setCursor(x, 0);
   matrix.print(msg);
-
   matrix.write();
+}
+
+// The clock centered with its extras, on a cleared display, without sending it yet.
+void paintCentered(const String& msg, boolean extraStuff) {
+  matrix.fillScreen(LOW);
+  if (extraStuff) {
+    paintClockExtras();
+  }
+  matrix.setCursor((matrix.width() - (msg.length() * width)) / 2, 0);
+  matrix.print(msg);
+}
+
+// PM dot and OctoPrint progress bar under the clock.
+void paintClockExtras() {
+  if (!IS_24HOUR && IS_PM && isPM()) {
+    matrix.drawPixel(matrix.width() - 1, 6, HIGH);
+  }
+  if (OCTOPRINT_ENABLED && OCTOPRINT_PROGRESS && printerClient.isPrinting()) {
+    int numberOfLightPixels = (printerClient.getProgressCompletion().toFloat() / float(100)) * (matrix.width() - 1);
+    matrix.drawFastHLine(0, 7, numberOfLightPixels, HIGH);
+  }
 }
 
 // Keep numeric settings in safe ranges. Called before saving and after loading conf.txt,
@@ -1058,7 +1234,6 @@ void sanitizeSettings() {
   if (NEWS_HOURS != 1 && NEWS_HOURS != 3 && NEWS_HOURS != 6 && NEWS_HOURS != 12 && NEWS_HOURS != 24) {
     NEWS_HOURS = 3;
   }
-  NEWS_COUNT = constrain(NEWS_COUNT, 1, NEWS_MAX_ITEMS);
   ALERT_WIND_KMH = constrain(ALERT_WIND_KMH, 30, 120);
   if (OctoPrintPort < 1 || OctoPrintPort > 65535) {
     OctoPrintPort = 80;

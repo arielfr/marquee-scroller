@@ -12,15 +12,15 @@
 #include <Arduino.h>
 #include <BearSSLHelpers.h>
 
-#define NEWS_MAX_ITEMS 10
-#define NEWS_TITLE_MAX 160  // bytes kept of each headline (UTF-8)
+#define NEWS_MAX_ITEMS 5  // headlines kept (fixed: more are not needed and each one takes RAM)
+#define NEWS_TITLE_MAX 120  // bytes kept of each headline (UTF-8); longer ones end in "..."
 
 class NewsClient {
   public:
     struct Config {
       String url;                  // https://... feed
       uint8_t windowHours = 3;     // only headlines published in the last N hours
-      uint8_t maxItems = 5;        // how many to keep (1..NEWS_MAX_ITEMS)
+      uint8_t maxItems = NEWS_MAX_ITEMS;  // how many to keep (1..NEWS_MAX_ITEMS)
       bool sorted = false;         // feed is newest first: stop reading once we have enough
       bool widenIfEmpty = true;    // nothing in the window: keep the newest ones anyway
       String exclude;              // comma separated words: headlines containing them are skipped

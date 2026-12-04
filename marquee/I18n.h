@@ -9,6 +9,7 @@
 // An English entry written as nullptr-like "" falls back to Spanish (shared texts).
 // Adding a language: add a column, a table and a LANG_xx value.
 #include <Arduino.h>
+#include "Icons.h"
 
 enum Lang : uint8_t { LANG_ES = 0, LANG_EN = 1, LANG_COUNT };
 extern uint8_t uiLang;
@@ -16,13 +17,27 @@ extern uint8_t uiLang;
 #define I18N_TEXTS(X) \
   X(T_HTML_LANG, "es", "en") \
   X(T_OWM_LANG, "es", "en") \
-  X(T_LANG_NAME, "Español", "English") \
   X(T_LANGUAGE, "Idioma", "Language") \
   X(T_NAV_HOME, "Inicio", "Home") \
   X(T_NAV_SETTINGS, "Ajustes", "Settings") \
   X(T_NAV_NEWS, "Noticias", "News") \
   X(T_NAV_WIDE, "Reloj ancho", "Wide clock") \
   X(T_NAV_FORECAST, "Pronóstico", "Forecast") \
+  X(T_NAV_DATES, "Fechas", "Dates") \
+  X(T_DATES_TITLE, "Fechas especiales", "Special dates") \
+  X(T_DATE_XMAS, "Navidad (25 de diciembre): árbol con luces y nieve", "Christmas (December 25): tree with lights and snow") \
+  X(T_DATE_NEW_YEAR, "Año Nuevo (1 de enero): fuegos artificiales", "New Year (January 1): fireworks") \
+  X(T_DATE_PI, "Día de Pi (14 de marzo): π que se dibuja", "Pi Day (March 14): π drawn stroke by stroke") \
+  X(T_DATE_SOLSTICE, "Solsticios (21 de junio y 21 de diciembre): sol de verano o nevada de invierno, según el hemisferio", "Solstices (June 21 and December 21): summer sun or winter snow, depending on the hemisphere") \
+  X(T_DATE_HALLOWEEN, "Halloween (31 de octubre): calabaza y murciélagos", "Halloween (October 31): pumpkin and bats") \
+  X(T_DATE_BIRTHDAYS, "Cumpleaños de la lista: torta con velitas", "Birthdays of the list: cake with candles") \
+  X(T_BIRTHDAYS, "Cumpleaños", "Birthdays") \
+  X(T_BDAY_DATE, "Día/mes", "Day/month") \
+  X(T_BDAY_NAME, "Nombre", "Name") \
+  X(T_BDAY_DATE_HINT, "dd/mm", "dd/mm") \
+  X(T_BDAY_NOTE, "Fecha como día/mes (25/12). Para quitar uno, borrá su fecha.", "Date as day/month (25/12). To remove one, clear its date.") \
+  X(T_DATES_NOTE, "A las 00:00 de ese día se muestra la animación con el saludo, y durante todo el día se repite antes de cada pasada del texto.", "At 00:00 of that day the animation plays with the greeting, and all day long it comes back before every text scroll.") \
+  X(T_HOUR_SWEEP, "Barrido de luz a la hora en punto", "Sweep of light on the hour") \
   X(T_THEME_TOGGLE, "Cambiar tema claro u oscuro", "Switch light or dark theme") \
   X(T_SAVED, "Guardado", "Saved") \
   X(T_FOOT_NEXT, " · próxima actualización en ", " · next update in ") \
@@ -88,6 +103,8 @@ extern uint8_t uiLang;
   X(T_SHOW_HUMIDITY, "Mostrar humedad", "Show humidity") \
   X(T_SHOW_WIND, "Mostrar viento", "Show wind") \
   X(T_SHOW_PRESSURE, "Mostrar presión", "Show pressure") \
+  X(T_SHOW_SUN, "Mostrar salida y puesta del sol", "Show sunrise and sunset") \
+  X(T_SHOW_MOON, "Mostrar fase de la luna", "Show the moon phase") \
   X(T_DISPLAY, "Pantalla", "Display") \
   X(T_OWN_MSG, "Mensaje propio", "Custom message") \
   X(T_TURNS_ON, "Se enciende", "Turns on") \
@@ -106,7 +123,6 @@ extern uint8_t uiLang;
   X(T_NEWS_PERIOD, "Titulares de las últimas", "Headlines from the last") \
   X(T_HOUR, "hora", "hour") \
   X(T_HOURS, "horas", "hours") \
-  X(T_NEWS_COUNT, "Cantidad de titulares", "Number of headlines") \
   X(T_NEWS_MODE, "En cada pasada del texto", "On each text scroll") \
   X(T_NEWS_ONE, "Uno por vez", "One at a time") \
   X(T_NEWS_ALL, "Todos juntos", "All of them") \
@@ -127,12 +143,11 @@ extern uint8_t uiLang;
   X(T_FC_TODAY, "Pronóstico del día, de 6 a 10 h", "Today's forecast, from 6 to 10 AM") \
   X(T_FC_TOMORROW, "Pronóstico de mañana, desde las 22 h", "Tomorrow's forecast, from 10 PM") \
   X(T_FC_NOTICE, "Aviso de alerta nueva", "New alert notice") \
-  X(T_FC_BEEP, "Bip", "Beep") \
-  X(T_FC_FLASH, "Destello de la pantalla", "Flash the display") \
-  X(T_FC_ANIM, "Animación de lluvia y tormenta", "Rain and storm animation") \
-  X(T_FC_NOTICE_NOTE, "El bip y el destello son solo la primera vez que aparece cada alerta (si hay animación de lluvia o tormenta, no destella); después se sigue mostrando en silencio en cada pasada del texto.", "The beep and the flash only happen the first time each alert shows up (no flash when there is a rain or storm animation); after that it keeps showing quietly on every text scroll.") \
-  X(T_FC_TEST, "Probar una alerta", "Try an alert") \
-  X(T_FC_TEST_SENT, "Alerta de prueba en la pantalla.", "Test alert on the display.") \
+  X(T_FC_BEEP, "Bip con cada alerta nueva", "Beep on each new alert") \
+  X(T_FC_NOTICE_NOTE, "El bip suena solo la primera vez que aparece cada alerta; después se sigue mostrando en silencio en cada pasada del texto.", "The beep only sounds the first time each alert shows up; after that it keeps showing quietly on every text scroll.") \
+  X(T_FC_TEST, "Probar todas las alertas", "Try all the alerts") \
+  X(T_FC_TRY, "Probar", "Try") \
+  X(T_FC_TEST_SENT, "Alertas de prueba en la pantalla.", "Test alerts on the display.") \
   X(T_FC_TEST_OFF, "La pantalla está apagada: encendela para probar.", "The display is off: turn it on to try.") \
   X(T_FC_NOTE, "Datos de Open-Meteo (sin API key) para la latitud y longitud de Ajustes. Se descargan junto con el clima.", "Data from Open-Meteo (no API key) for the latitude and longitude in Settings. Downloaded together with the weather.") \
   X(T_FC_NONE, "Sin alertas por ahora.", "No alerts right now.") \
@@ -165,6 +180,26 @@ extern uint8_t uiLang;
   X(T_WIFI_FORGOTTEN_TEXT, "El reloj se reinicia y abre la red WiFi {} durante 3 minutos. Conectate a ella desde el celular para elegir la nueva red.", "The clock restarts and opens the WiFi network {} for 3 minutes. Connect to it from your phone to choose the new network.") \
   /* display (LED matrix) */ \
   X(D_HELLO, "hola", "hello") \
+  X(D_GOOD_NIGHT, "Buenas noches", "Good night") \
+  X(D_MERRY_XMAS, "¡Feliz Navidad!", "Merry Christmas!") \
+  X(D_HAPPY_NEW_YEAR, "¡Feliz {}!", "Happy {}!") \
+  X(D_PI_DAY, "¡Feliz Día de π! π = 3,14159265358979", "Happy Pi Day! π = 3.14159265358979") \
+  X(D_SUMMER, "Hoy empieza el verano: el día más largo del año", "Summer starts today: the longest day of the year") \
+  X(D_WINTER, "Hoy empieza el invierno: la noche más larga del año", "Winter starts today: the longest night of the year") \
+  X(D_HALLOWEEN, "¡Feliz Halloween!", "Happy Halloween!") \
+  X(D_BIRTHDAY, "¡Feliz cumpleaños, {}!", "Happy birthday, {}!") \
+  X(D_BIRTHDAY_ANON, "¡Feliz cumpleaños!", "Happy birthday!") \
+  X(D_AND, " y ", " and ") \
+  X(D_SUNRISE, "Amanecer {}", "Sunrise {}") \
+  X(D_SUNSET, "Atardecer {}", "Sunset {}") \
+  X(D_MOON_NEW, "Luna nueva", "New moon") \
+  X(D_MOON_WAXING_CRESCENT, "Luna creciente", "Waxing crescent") \
+  X(D_MOON_FIRST_QUARTER, "Cuarto creciente", "First quarter") \
+  X(D_MOON_WAXING_GIBBOUS, "Gibosa creciente", "Waxing gibbous") \
+  X(D_MOON_FULL, "Luna llena", "Full moon") \
+  X(D_MOON_WANING_GIBBOUS, "Gibosa menguante", "Waning gibbous") \
+  X(D_MOON_LAST_QUARTER, "Cuarto menguante", "Last quarter") \
+  X(D_MOON_WANING_CRESCENT, "Luna menguante", "Waning crescent") \
   X(D_MAXMIN, "Máx/Mín:", "High/Low:") \
   X(D_HUMIDITY, "Humedad:", "Humidity:") \
   X(D_WIND, "Viento: ", "Wind: ") \
@@ -244,11 +279,6 @@ enum TextId : uint16_t { I18N_TEXTS(I18N_ENUM) T_COUNT };
 PGM_P T(TextId id);
 // Same, as F() string (for String += / Serial / functions taking __FlashStringHelper*).
 inline const __FlashStringHelper* TF(TextId id) { return FPSTR(T(id)); }
-// Icons inside a display text: the private-use character ICON_CODEPOINT + n becomes the two
-// bytes ICON_CELL + 2n, ICON_CELL + 2n + 1, which scrollStep() draws as an 11x8 icon.
-#define ICON_CODEPOINT 0xE000
-#define ICON_CELL 0x10
-#define ICON_COUNT 6
 // Text copied to a String converted for the LED matrix font (UTF-8 -> CP437 bytes).
 String forDisplay(const String& utf8);
 // Day 1..7 (TimeLib weekday) / month 1..12 names.

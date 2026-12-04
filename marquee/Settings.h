@@ -22,10 +22,7 @@ SOFTWARE.
 */
 
 /******************************************************************************
- * This is designed for the Wemos D1 ESP8266
- * Wemos D1 Mini:  https://amzn.to/2qLyKJd
- * MAX7219 Dot Matrix Module 4-in-1 Display For Arduino
- * Matrix Display:  https://amzn.to/2HtnQlD
+ * Wemos D1 Mini (ESP8266) + MAX7219 4-in-1 dot matrix: parts and wiring in README.md
  ******************************************************************************/
 /******************************************************************************
  * NOTE: The settings here are the default settings for the first loading.  
@@ -78,7 +75,6 @@ boolean flashOnSeconds = true; // when true the : character in the time will fla
 boolean NEWS_ENABLED = true;
 String NEWS_SOURCE = DEFAULT_NEWS_SOURCE;  // newspaper id from NewsSources.h
 int NEWS_HOURS = 3;             // headlines from the last 1, 3, 6, 12 or 24 hours
-int NEWS_COUNT = 5;             // how many headlines to keep (1-10)
 boolean NEWS_ALL = false;       // false = one headline per scroll, true = all of them in each scroll
 boolean NEWS_PREFIX = true;     // show the newspaper name before the headline
 boolean NEWS_WIDEN = true;      // nothing in the period: show the latest headlines anyway
@@ -115,8 +111,24 @@ boolean ALERT_CHANGE = true;      // tomorrow 6°C colder or warmer than today (
 boolean SUMMARY_TOMORROW = true;  // tomorrow's forecast from 22:00
 boolean SUMMARY_TODAY = true;     // today's forecast from 6:00 to 10:00
 boolean ALERT_BEEP = true;        // beep the first time an alert shows up
-boolean ALERT_FLASH = true;       // flash the display the first time an alert shows up (not with an animation)
-boolean ALERT_ANIMATION = true;   // rain / storm animation before the text
+
+// Special dates (celebrations.ino) -- turned on/off in the Web Interface
+const uint8_t CEL_XMAS = 0, CEL_NEW_YEAR = 1, CEL_PI = 2, CEL_SOLSTICE = 3, CEL_HALLOWEEN = 4, CEL_BIRTHDAY = 5, CEL_COUNT = 6;
+boolean CELEBRATE_XMAS = true;       // December 25: tree with lights and snow
+boolean CELEBRATE_NEW_YEAR = true;   // January 1: fireworks
+boolean CELEBRATE_PI = true;         // March 14: π
+boolean CELEBRATE_SOLSTICE = true;   // June 21 / December 21: start of summer or winter
+boolean CELEBRATE_HALLOWEEN = true;  // October 31: pumpkin and bats
+boolean CELEBRATE_BIRTHDAYS = true;  // the birthdays of the list below
+// Birthdays (web: Fechas): day, month and name
+#define BIRTHDAY_MAX 8
+struct Birthday {
+  uint8_t day;
+  uint8_t month;
+  String name;
+};
+Birthday birthdays[BIRTHDAY_MAX];
+uint8_t birthdayCount = 0;
 
 // OctoPrint Monitoring -- Monitor your 3D printer OctoPrint Server
 boolean OCTOPRINT_ENABLED = false;

@@ -1,42 +1,91 @@
 # Marquee Scroller
 
 A WiFi LED clock built on a Wemos D1 Mini (ESP8266) and a MAX7219 dot matrix display.
-It shows the time and, every few minutes, scrolls the local weather, your own message,
-news headlines and the progress of your 3D printer. Everything is configured from a web
-page served by the clock itself at **http://clock.local**.
+It shows the time and, every few minutes, scrolls the weather, forecast alerts, news
+headlines, your own message and the progress of your 3D printer, with small animated icons.
+Everything is configured from a web page served by the clock itself at
+**http://clock.local**, in Spanish or English.
 
 ![Wiring](images/wiring.svg)
 
-## Features
+## What it does
 
-- **Clock** synced over the Internet with NTP. Pick your time zone from a list of cities;
-  daylight saving changes are applied automatically. 12 or 24 hour format, optional
-  blinking colon and PM indicator.
-- **Weather** from OpenWeatherMap: city, temperature, high/low, condition, humidity, wind
-  and pressure (each item can be turned on or off).
-- **Weather alerts** from [Open-Meteo](https://open-meteo.com/) (free, no API key): "Rain in
-  40 minutes, take an umbrella" (next 2 hours), when the rain stops, thunderstorms and strong
-  wind gusts (next 12 hours), and in the evening frost or a sudden temperature change for
-  tomorrow. Each alert has a small animated icon in the text; rain and storms get a short
-  animation first. The first time an alert shows up the clock beeps (and flashes the display
-  when there is no animation); after that it keeps showing quietly. Plus tomorrow's forecast
-  from 22:00 to midnight and today's from 6:00 to 10:00 (at night only the current weather). Every alert, the summaries, the beep, the flash and the animation
-  can be turned on or off (menu → Forecast), and a button shows a test alert.
-- **Spanish or English**: one setting switches the web interface, the texts on the display
-  (days, months, weather labels, messages) and the weather description. The display shows
-  letters without accents (á → a, ñ → n).
-- **Custom message** of up to 60 characters added to the scrolling text.
-- **News headlines** straight from the RSS feed of a newspaper (optional, no API key):
-  a list of 29 newspapers from Argentina, Uruguay, Chile, Mexico, Colombia, Spain, the
-  United States, the United Kingdom and international outlets, all tested from the clock.
-- **OctoPrint**: file name and progress while printing, plus a progress bar under the
-  clock (optional).
-- **Night mode**: the display turns off and on at the times you choose (the range may
-  cross midnight). Turning it on or off by hand from the web lasts until the next switch.
-- **Web interface** at http://clock.local (or the IP shown on boot) to change every setting.
-- **Firmware updates over WiFi** (OTA) or from the web page.
-- **Wide displays**: with 8 or more modules the clock can also show the temperature or
-  the seconds.
+### The clock
+
+- **Time from the Internet** (NTP). Pick your city from a list of time zones; daylight saving
+  changes are applied automatically. 12 or 24 hour format (`07:05`), optional blinking colon
+  and PM dot.
+- **Digits roll like an odometer** when they change.
+- **A band of light sweeps the display on the hour** (can be turned off).
+- **Night mode**: the display turns off and on at the times you choose (the range may cross
+  midnight). It says "Good night" with a sleeping moon and fades the clock out LED by LED;
+  in the morning the clock fades in. Turning it on or off by hand from the web lasts until
+  the next switch. If the clock starts during night mode it stays on 5 minutes first.
+- **Wide displays**: with 8 or more modules the clock can also show the temperature or the
+  seconds.
+
+### The scrolling text
+
+Every few minutes (you choose how often) a text goes by, in this order. Each part can be
+turned on or off, and most have an animated icon:
+
+| Part | Example | Icon |
+|---|---|---|
+| Special date (that day only) | "¡Feliz Navidad!" | Tree, fireworks, π, sun / snow, pumpkin, cake |
+| Forecast alerts | "Lluvia en 40 minutos, llevá paraguas" | Rain, sun, storm, wind, snowflake, thermometer |
+| Today / tomorrow | "Mañana: nublado, 16/29°C" (22:00 to midnight; today's from 6 to 10) | — |
+| Date | "Viernes 4 Dic" | — |
+| City | "Montevideo" | — |
+| Temperature | "17C" | Thermometer filled up to the temperature |
+| High / low | "Máx/Mín:25/13C" | — |
+| Condition | "cielo claro" | Sun, moon, clouds, rain, storm, snow or fog, as it is now |
+| Humidity | "Humedad: 44%" | Drop filled up to the humidity |
+| Wind | "Viento: SE @ 15 kph" | Arrow pointing where the wind blows |
+| Pressure | "Presión: 1022mb" | — |
+| Sunrise or sunset | "Atardecer 19:45" (only the next one) | Sun rising or setting over the horizon |
+| Moon phase | "Luna menguante" | The moon as it looks tonight (mirrored in the southern hemisphere) |
+| Your message | up to 60 characters | Beating heart |
+| News | "Infobae: …" | Newspaper being written |
+| OctoPrint | "benchy.gcode (42%)" | Print head moving |
+
+The display shows letters without accents (á → a, ñ → n). Errors scroll with a warning
+sign, or a "no WiFi" sign when the connection is down.
+
+### Forecast alerts
+
+From [Open-Meteo](https://open-meteo.com/) (free, no API key), for the latitude and longitude
+in the settings, downloaded together with the weather:
+
+- **Rain** in the next 2 hours: "Rain in 40 minutes, take an umbrella" (counts down between
+  downloads; only when the rain probability of that hour is 40% or more).
+- **Rain stopping**: "Rain stops in 30 minutes".
+- **Thunderstorm** and **wind gusts** (threshold 40 to 90 km/h) in the next 12 hours.
+- From 18:00: **frost** tomorrow (low of 2°C or less) or a **sudden temperature change**
+  (6°C or more).
+
+The first time an alert shows up the clock beeps; after that it keeps showing quietly on
+every scroll. It counts as new again once it has been gone for an hour.
+
+### Special dates
+
+| Date | Animation | Greeting |
+|---|---|---|
+| December 25 | A tree that grows, blinking lights, a star and snow | "¡Feliz Navidad!" |
+| January 1 | Fireworks | "¡Feliz 2027!" |
+| March 14 | π drawn stroke by stroke | "¡Feliz Día de π! π = 3,14159265358979" |
+| June 21 / December 21 | A big summer sun or a winter snowfall, depending on the hemisphere | "Hoy empieza el verano: el día más largo del año" |
+| October 31 | A pumpkin with blinking eyes and bats | "¡Feliz Halloween!" |
+| Birthdays (up to 8, with names) | A cake whose candles go out | "¡Feliz cumpleaños, Ana!" |
+
+At 00:00 of that day the animation plays with the greeting, and all day long it comes back
+before every text. Two dates on one day play both.
+
+### Start-up
+
+The start-up shows what the clock is doing: an LED test with the melody (a line sweeps the
+display and every LED lights up, so a dead one shows), the WiFi arcs while it connects and a
+check mark, the version, IP address and `clock.local`, then "--:--" until the time arrives
+from the Internet and the digits roll into the current time.
 
 ## Hardware
 
@@ -44,8 +93,8 @@ page served by the clock itself at **http://clock.local**.
 |---|---|
 | Wemos D1 Mini (ESP8266) | Any D1 Mini clone works. USB-serial chip is a CH340. |
 | MAX7219 dot matrix, 4-in-1 (FC-16 style) | 32×8 LEDs. Chain more modules for a wider display. |
-| Passive buzzer (optional) | Plays the start-up melody and a beep when boot finishes. |
-| USB cable and 5V supply | 1A is plenty for 4 modules at low brightness; use 2A for 8+ modules at high brightness. |
+| Passive buzzer (optional) | Start-up melody, the beep of new alerts and of the end of the start-up. |
+| USB cable and 5V supply | 2A recommended. A weak supply makes the 5V sag with many LEDs on and the MAX7219 chips reset (black display); the clock reconfigures them every minute, but a good supply avoids it. |
 
 ## Wiring
 
@@ -66,9 +115,8 @@ page served by the clock itself at **http://clock.local**.
   last module to the IN pins of the next one and set `numberOfHorizontalDisplays` in
   `Settings.h`.
 - The buzzer must be **passive** (the firmware drives it with `tone()`).
-- The ESP8266 uses 3.3V logic and the MAX7219 runs at 5V. It works without a level
-  shifter in practice; if you see garbage on the display, shorten the wires or add a
-  74HCT125.
+- The ESP8266 uses 3.3V logic and the MAX7219 runs at 5V. It works without a level shifter
+  in practice; if you see garbage on the display, shorten the wires or add a 74HCT125.
 - If the text is rotated or mirrored, change `ledRotation` in `Settings.h`.
 
 ## Building and flashing
@@ -84,12 +132,14 @@ pio run -e ota -t upload    # flash over WiFi (OTA) to clock.local
 pio device monitor          # serial monitor at 115200
 ```
 
+- If `clock.local` does not resolve on your computer, flash by IP:
+  `pio run -e ota -t upload --upload-port 192.168.x.x`.
 - On macOS and Linux the CH340 USB driver is built in. On Windows, install it from the
   [WCH website](https://www.wch-ic.com/downloads/CH341SER_EXE.html) if the board does not show up.
-- `.pio/build/d1_mini/firmware.bin` can also be uploaded from the web interface
-  (Inicio → Firmware, with a progress bar; settings are kept).
-- Settings are stored in the 1MB LittleFS area of the flash. Updating from firmware 2.16
-  or older migrates the old SPIFFS settings automatically on the first boot.
+- `.pio/build/d1_mini/firmware.bin` can also be uploaded from the web page (Inicio →
+  Firmware, with a progress bar). Settings are kept.
+- Settings are stored in the 1MB LittleFS area of the flash. Updating from firmware 2.16 or
+  older migrates the old SPIFFS settings automatically on the first boot.
 
 ### Compile-time options (`marquee/Settings.h`)
 
@@ -103,8 +153,8 @@ Most settings are managed from the web page. These only change when you recompil
 | `ENABLE_OTA` / `OTA_Password` | on / none | WiFi firmware updates |
 | `WEBSERVER_PORT` | 80 | Web interface port |
 
-The values in `Settings.h` are only the defaults for the first boot. After that the
-settings live in the clock; use "Reset Settings" in the web page to go back to them.
+The other values in `Settings.h` are only the defaults for the first boot. After that the
+settings live in the clock; "Borrar ajustes" in the web page goes back to them.
 
 ## First start
 
@@ -112,61 +162,61 @@ settings live in the clock; use "Reset Settings" in the web page to go back to t
    `CLOCK-xxxxxx` and scrolls its name. Connect to it with your phone and choose your WiFi
    network. The hotspot stays open for 3 minutes; then the clock restarts and tries again
    (so after a power cut it reconnects on its own once the router is back).
-2. **Web page.** Once connected, the clock scrolls its version, IP address and
-   `clock.local`. Open http://clock.local in a browser.
-3. **Configure** (menu → Configure):
-   - **Time Zone**: your city.
-   - **OpenWeatherMap API key**: free at [openweathermap.org](https://openweathermap.org/).
-     Needed for the weather.
-   - **Latitude / Longitude** of your location.
-   - Which weather items to show, 12/24 hour clock, brightness, scroll speed, how often
-     to refresh the data and to scroll, and the night mode on/off times.
-4. **Optional:** News (menu → News: newspaper, period, how many headlines) and
-   OctoPrint (menu → OctoPrint: address, port and API key of your server).
-
-### About the news download
-
-The ESP8266 has ~80 KB of RAM and an HTTPS connection takes ~31 KB of it while it is open
-(no news site accepts BearSSL's small-buffer mode), so the feed is read a few bytes at a
-time and never kept in memory, the connection is closed as soon as the newest headlines
-are in, and the clock runs at 160 MHz to halve the TLS work. A download takes 0.3 to 5
-seconds (the clock pauses meanwhile, never in the middle of a scroll). When there is not
-enough free memory the download is skipped and the previous headlines stay; `/api/status`
-shows the numbers of the last download and, after a crash, where it happened
-(`last_crash`).
+2. **Web page.** Once connected, the clock scrolls its IP address and `clock.local`. Open
+   http://clock.local in a browser.
+3. **Ajustes (Settings):** language, time zone, the
+   [OpenWeatherMap](https://openweathermap.org/) API key (free; needed for the weather),
+   latitude and longitude, and what to show.
+4. **Optional:** forecast alerts (Pronóstico), special dates and birthdays (Fechas), a
+   newspaper (Noticias) and your OctoPrint server.
 
 ## Web interface
 
-A light, mobile-first page served by the clock itself, in Spanish or English (Ajustes →
-Idioma / Settings → Language). Light or dark follows your device, and the ☀️/🌙 button in
-the top bar switches it. Nothing is downloaded from the Internet: the small style sheet
-comes from the clock and is cached. The tab and button names below are the Spanish ones.
+A light, mobile-first page served by the clock itself, in Spanish or English. Light or dark
+follows your device, and the ☀️/🌙 button in the top bar switches it. Nothing is downloaded
+from the Internet: the small style sheet comes from the clock and is cached. The names below
+are the Spanish ones.
 
-| Tab / button | What it does |
+| Tab | What it has |
 |---|---|
-| Inicio | Current weather, active alerts with today / tomorrow, OctoPrint status, news and the action buttons below |
-| Ajustes | Language, time zone, 12/24 h, weather items, custom message, night mode, brightness, scroll speed and intervals |
-| Pronóstico | Alerts (rain, rain stopping, storm, gusts and their threshold, frost, temperature change), morning / evening summaries, beep, flash, animation and a "try an alert" button |
-| Noticias / OctoPrint | Settings for each integration (the saved OctoPrint password is never shown) |
+| Inicio | Current weather with sunrise, sunset and moon; forecast alerts with today / tomorrow; OctoPrint status; news; and the buttons below |
+| Ajustes | Language; time zone, 12/24 h, blinking colon, sweep on the hour; OpenWeatherMap key, location, units and which weather items to show (sun and moon included); custom message, night mode times, brightness, scroll speed and how often to refresh and to scroll |
+| Pronóstico | A main switch, one switch and a "Probar" (try) button for each alert, the gust threshold, the today / tomorrow summaries, the beep, and "Probar todas las alertas" |
+| Fechas | One switch and a "Probar" button for each special date, and the birthday list (day/month and name) |
+| Noticias | Newspaper, period, one headline per scroll or all of them, words to hide (the 5 newest headlines are kept) |
+| OctoPrint | Address, port and API key of your server (the saved password is never shown) |
 | Reloj ancho | Wide clock format (only with 8 or more modules) |
-| Actualizar datos | Downloads weather and news now |
+
+| Button (Inicio) | What it does |
+|---|---|
+| Actualizar datos | Downloads weather, forecast and news now |
 | Apagar / Encender pantalla | Turns the display off or on until the next night mode switch |
 | Reiniciar | Restarts the clock; all settings are kept |
 | Firmware | Upload a `firmware.bin` (`/update`) |
-| Borrar ajustes | **Erases all settings** (API keys included) and restarts |
+| Borrar ajustes | **Erases all settings** (API keys and birthdays included) and restarts |
 | Olvidar WiFi | Erases the WiFi credentials and restarts into the setup hotspot |
 
 Forms and actions use POST: opening an action URL (for example `/restart`) in the browser
-just goes back home, so a link preview or a bookmark can't restart or reset the clock.
-The footer shows the firmware version, the time until the next data refresh, the WiFi
-signal and the free memory.
+just goes back home, so a link preview or a bookmark can't restart or reset the clock. The
+footer shows the firmware version, the time until the next data refresh, the WiFi signal and
+the free memory.
 
 ### Status API
 
 `GET http://clock.local/api/status` returns the state of the clock as JSON, handy for
-debugging or for Home Assistant: version, uptime, reason of the last restart, free memory,
-WiFi signal, local time and time zone, display state, last weather refresh and errors of
-each service. It never includes API keys or passwords.
+debugging or for Home Assistant. It never includes API keys or passwords.
+
+| Key | What it has |
+|---|---|
+| `version`, `uptime_s`, `reset_reason`, `last_crash` | Firmware and restarts (after a crash, where it happened) |
+| `memory` | Free heap, largest free block, fragmentation |
+| `wifi` | Network, IP, signal |
+| `clock` | Synced or not, local time, time zone |
+| `display` | `on` (what the clock sends to the LEDs: the chips can't be read back), `night_mode_now`, `matrix_refreshes`, brightness, scrolling, night mode times |
+| `weather` | City, temperature, description, last refresh, error |
+| `forecast` | Active alerts, today / tomorrow, the rain of the next 2.5 hours, error |
+| `news` | Newspaper, headlines and the numbers of the last download |
+| `octoprint` | State and progress |
 
 ```bash
 curl http://clock.local/api/status
@@ -174,6 +224,37 @@ curl http://clock.local/api/status
 
 **The web interface and OTA updates have no password**: anyone on your local network can
 change the settings or install firmware. Keep the clock on a network you trust.
+
+## How it works
+
+### Memory
+
+The ESP8266 has ~80 KB of RAM and the clock keeps about 33 KB free. Texts, icons and the
+web page live in flash and pages are sent in small pieces, never whole. The news is the
+tight part: an HTTPS connection takes ~31 KB while it is open (no news site accepts
+BearSSL's small-buffer mode), so the feed is read a few bytes at a time and never kept in
+memory, the connection is closed as soon as the newest headlines are in, and the clock runs
+at 160 MHz to halve the TLS work. A download takes 0.3 to 5 seconds (never in the middle of
+a scroll). When there is not enough free memory it is skipped and the previous headlines
+stay. Weather and forecast use plain HTTP and take little.
+
+### Source files (`marquee/`)
+
+| File | |
+|---|---|
+| `marquee.ino` | Setup, main loop, clock drawing, scrolling text, night mode, settings file |
+| `boot.ino` | Start-up animation |
+| `web.ino` | Web pages, forms, actions and the status API |
+| `alerts.ino` | Forecast alerts and summaries, the beep of new alerts |
+| `sky.ino` | Sunrise / sunset and the moon phase |
+| `celebrations.ino` | Special dates, their animations and the birthdays |
+| `icons.ino`, `Icons.h` | The animated 11×8 icons of the scrolling text |
+| `OpenWeatherMapClient`, `ForecastClient`, `NewsClient`, `OctoPrintClient` | One client per service |
+| `TimeFormat` | NTP time and the time zone list |
+| `I18n` | Every text in Spanish and English; the conversion of text for the LED font |
+| `HtmlWriter.h`, `WebStyle.h` | Page streaming and the style sheet |
+| `NewsSources.h` | The newspapers and their RSS feeds |
+| `Settings.h` | Defaults and compile-time options |
 
 ## Credits and license
 

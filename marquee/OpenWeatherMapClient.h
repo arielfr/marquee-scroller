@@ -41,23 +41,20 @@ private:
   typedef struct {
     String lat;
     String lon;
-    String dt;
     String city;
     String country;
     String temp;
     String humidity;
-    String condition;
     String wind;
-    String weatherId;
     String description;
     String icon;
-    boolean cached;
     String error;
     String pressure;
     String direction;
     String high;
     String low;
-    String timeZone;
+    uint32_t sunrise;  // UTC epoch (0 = unknown)
+    uint32_t sunset;
   } weather;
 
   weather weathers[1];  // only one location is used
@@ -65,8 +62,7 @@ private:
   String roundValue(String value);
   
 public:
-  OpenWeatherMapClient(String ApiKey, String latitude, String longitude, int cityCount, boolean isMetric);
-  OpenWeatherMapClient(String ApiKey, String latitude, String longitude, int cityCount, boolean isMetrci, String lang);
+  OpenWeatherMapClient(String ApiKey, String latitude, String longitude, boolean isMetric, String lang);
   
   void updateWeather();
   void updateWeatherApiKey(String ApiKey);
@@ -76,14 +72,12 @@ public:
 
   String getLat(int index);
   String getLon(int index);
-  String getDt(int index);
   String getCity(int index);
   String getCountry(int index);
   String getTemp(int index);
   String getTempRounded(int index);
   String getHumidity(int index);
   String getHumidityRounded(int index);
-  String getCondition(int index);
   String getWind(int index);
   String getWindRounded(int index);
   String getDirection(int index);
@@ -92,12 +86,9 @@ public:
   String getPressure(int index);
   String getHigh(int index);
   String getLow(int index);
-  String getWeatherId(int index);
   String getDescription(int index);
   String getIcon(int index);
-  boolean getCached();
-  String getWeatherIcon(int index);
   String getError();
-  String getWeekDay(int index, float offset);
-  int getTimeZone(int index);
+  uint32_t getSunrise();  // today's, UTC epoch (0 = unknown)
+  uint32_t getSunset();
 };
