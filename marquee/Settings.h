@@ -130,6 +130,19 @@ struct Birthday {
 Birthday birthdays[BIRTHDAY_MAX];
 uint8_t birthdayCount = 0;
 
+// Football: the matches of one team, from ESPN (football.ino, FootballClient) -- managed in the Web Interface
+boolean FOOTBALL_ENABLED = false;    // turns everything about football on or off
+String FOOTBALL_LEAGUE = "arg.1";    // league of the team picker (FB_LEAGUES in FootballClient.h)
+uint32_t FOOTBALL_TEAM_ID = 0;       // ESPN team id (5 = Boca Juniors); 0 = none chosen
+String FOOTBALL_TEAM_NAME = "";      // its name, as ESPN gives it ("Boca Juniors")
+boolean FOOTBALL_KICKOFF = true;     // match event: kick-off
+boolean FOOTBALL_HALFTIME = true;    // match event: half time, with the score
+boolean FOOTBALL_FINAL = true;       // match event: final score (and the animation when the team won)
+boolean FOOTBALL_GOALS = true;       // match event: goals (animation for the team's own goals)
+boolean FOOTBALL_NEXT = true;        // next match (today / tomorrow) in the scrolling text
+boolean FOOTBALL_RESULT = true;      // result of today's match in the scrolling text, the rest of the day
+boolean FOOTBALL_BEEP = true;        // beep with each match event
+
 // OctoPrint Monitoring -- Monitor your 3D printer OctoPrint Server
 boolean OCTOPRINT_ENABLED = false;
 boolean OCTOPRINT_PROGRESS = true;

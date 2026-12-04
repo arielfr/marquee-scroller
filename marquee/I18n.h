@@ -20,10 +20,30 @@ extern uint8_t uiLang;
   X(T_LANGUAGE, "Idioma", "Language") \
   X(T_NAV_HOME, "Inicio", "Home") \
   X(T_NAV_SETTINGS, "Ajustes", "Settings") \
+  X(T_NAV_GENERAL, "General", "General") \
   X(T_NAV_NEWS, "Noticias", "News") \
   X(T_NAV_WIDE, "Reloj ancho", "Wide clock") \
   X(T_NAV_FORECAST, "Pronóstico", "Forecast") \
   X(T_NAV_DATES, "Fechas", "Dates") \
+  /* football page (web.ino) */ \
+  X(T_NAV_FOOTBALL, "Fútbol", "Football") \
+  X(T_FB_ENABLE, "Fútbol en la pantalla", "Football on the display") \
+  X(T_FB_NOTE, "Datos de ESPN (API no oficial, sin API key). Si un día deja de funcionar, el reloj simplemente no muestra nada nuevo.", "Data from ESPN (unofficial API, no API key). If it stops working some day, the clock simply shows nothing new.") \
+  X(T_FB_TEAM, "Equipo", "Team") \
+  X(T_FB_LEAGUE, "Liga", "League") \
+  X(T_FB_PICK, "Elegí un equipo", "Choose a team") \
+  X(T_FB_TEAM_NOTE, "Se siguen todos sus partidos: liga, copas y amistosos.", "All its matches are followed: league, cups and friendlies.") \
+  X(T_FB_TEAMS_FAILED, "No se pudo descargar la lista de equipos: ", "The list of teams could not be downloaded: ") \
+  X(T_FB_EVENTS, "Avisos del partido", "Match events") \
+  X(T_FB_KICKOFF, "Inicio", "Kick-off") \
+  X(T_FB_HALFTIME, "Entretiempo, con el resultado", "Half time, with the score") \
+  X(T_FB_FINAL, "Final, con animación si gana", "Full time, with an animation when the team wins") \
+  X(T_FB_GOALS, "Goles", "Goals") \
+  X(T_FB_BEEP, "Pitido en cada aviso", "Beep on each event") \
+  X(T_FB_SCROLL, "En el texto", "In the scrolling text") \
+  X(T_FB_NEXT, "Próximos partidos (hoy y mañana)", "Next matches (today and tomorrow)") \
+  X(T_FB_RESULT, "Resultado del partido de hoy, el resto del día", "Today's result, for the rest of the day") \
+  X(T_FB_NO_TEAM, "Todavía no elegiste un equipo: elegilo en ", "No team chosen yet: choose one in ") \
   X(T_DATES_TITLE, "Fechas especiales", "Special dates") \
   X(T_DATE_XMAS, "Navidad (25 de diciembre): árbol con luces y nieve", "Christmas (December 25): tree with lights and snow") \
   X(T_DATE_NEW_YEAR, "Año Nuevo (1 de enero): fuegos artificiales", "New Year (January 1): fireworks") \
@@ -184,6 +204,33 @@ extern uint8_t uiLang;
   X(D_MERRY_XMAS, "¡Feliz Navidad!", "Merry Christmas!") \
   X(D_HAPPY_NEW_YEAR, "¡Feliz {}!", "Happy {}!") \
   X(D_PI_DAY, "¡Feliz Día de π! π = 3,14159265358979", "Happy Pi Day! π = 3.14159265358979") \
+  /* football (football.ino): {} = "Boca Juniors 1-0 Rosario Central"; {1} team, {2} score, {3} rival */ \
+  X(D_FB_KICKOFF, "Empezó: {}", "Kick-off: {}") \
+  X(D_FB_GOAL, "¡Gol de {}!", "Goal for {}!") \
+  X(D_FB_GOAL_RIVAL, "Gol de {}:", "Goal for {}:") \
+  X(D_FB_PENALTY, " (penal)", " (pen.)") \
+  X(D_FB_OWN_GOAL, " (en contra)", " (o.g.)") \
+  X(D_FB_HALFTIME, "Entretiempo: {}", "Half time: {}") \
+  X(D_FB_HT_CLOCK, "entretiempo", "half time") \
+  X(D_FB_FINAL, "Final: {}", "Full time: {}") \
+  X(D_FB_AET, " (alargue)", " (a.e.t.)") \
+  X(D_FB_PENS, " (penales {})", " ({} on penalties)") \
+  X(D_FB_SUSPENDED, "Partido suspendido: {}", "Match suspended: {}") \
+  X(D_FB_POSTPONED, "Postergado: {}", "Postponed: {}") \
+  X(D_FB_WON, "{1} ganó {2} a {3}", "{1} beat {3} {2}") \
+  X(D_FB_LOST, "{1} perdió {2} con {3}", "{1} lost {2} to {3}") \
+  X(D_FB_DREW, "{1} empató {2} con {3}", "{1} drew {2} with {3}") \
+  X(D_FB_PENS_WON, " y ganó {} por penales", " and won {} on penalties") \
+  X(D_FB_PENS_LOST, " y perdió {} por penales", " and lost {} on penalties") \
+  X(D_FB_TODAY_AT, "Hoy {}: ", "Today {}: ") \
+  X(D_FB_TOMORROW_AT, "Mañana {}: ", "Tomorrow {}: ") \
+  X(D_FB_VS, " vs ", "") \
+  X(D_FB_RIVAL, "Rival", "") \
+  X(D_FB_LIVE, "En vivo: {}", "Live: {}") \
+  X(D_FB_NEXT, "Próximo: {}", "Next: {}") \
+  X(D_FB_NONE, "No hay partidos próximos", "No upcoming matches") \
+  X(D_FB_NO_TEAM, "Elegí un equipo", "Choose a team") \
+  X(D_FB_WAITING, "Todavía no se descargaron los partidos", "The matches have not been downloaded yet") \
   X(D_SUMMER, "Hoy empieza el verano: el día más largo del año", "Summer starts today: the longest day of the year") \
   X(D_WINTER, "Hoy empieza el invierno: la noche más larga del año", "Winter starts today: the longest night of the year") \
   X(D_HALLOWEEN, "¡Feliz Halloween!", "Happy Halloween!") \

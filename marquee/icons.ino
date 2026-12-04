@@ -297,6 +297,43 @@ static const uint16_t CAKE_SMALL[8] PROGMEM = {
   0b00111111100,
   0b00000000000};
 
+// Football (8x8, in the left columns) seen face on: a patch in the middle and five patches
+// on the edge. The four frames turn the edge patches clockwise by 18° each (a fifth of the
+// way to the same picture again), which is how far the ball turns when it rolls ~1 LED.
+static const uint16_t BALL_ROLL[4][8] PROGMEM = {
+  {0b00111100000,
+   0b01000110000,
+   0b11011001000,
+   0b10111101000,
+   0b10111101000,
+   0b11011001000,
+   0b01000110000,
+   0b00111100000},
+  {0b00111100000,
+   0b01100110000,
+   0b10011001000,
+   0b10111101000,
+   0b10111101000,
+   0b11011011000,
+   0b01000010000,
+   0b00111100000},
+  {0b00111100000,
+   0b01100010000,
+   0b10011011000,
+   0b10111101000,
+   0b10111101000,
+   0b10011011000,
+   0b01100010000,
+   0b00111100000},
+  {0b00111100000,
+   0b01000010000,
+   0b11011011000,
+   0b10111101000,
+   0b10111101000,
+   0b10011001000,
+   0b01100110000,
+   0b00111100000}};
+
 // Draws an 8-row bitmap (PROGMEM) with its top left corner at x, y.
 void drawRows(const uint16_t* rows, int x, int y) {
   for (int r = 0; r < 8; r++) {
@@ -506,6 +543,9 @@ void drawIcon(uint8_t icon, int x, int y, long step) {
         if ((step + c) % 3 != 0) matrix.drawPixel(x + c, y, HIGH);
       }
       break;
+    case ICON_BALL:
+      drawRollingBall(x, y, step);
+      break;
     case ICON_CHECK: {  // drawn stroke by stroke (step 0..8)
       static const int8_t points[8][2] = {{2, 4}, {3, 5}, {4, 6}, {5, 5}, {6, 4}, {7, 3}, {8, 2}, {9, 1}};
       int count = step > 8 ? 8 : step;
@@ -572,6 +612,15 @@ void drawWindArrow(int x, int y, long step) {
       matrix.drawPixel(x + tx - dirs[n][0] * k, y + ty - dirs[n][1] * k, HIGH);
     }
   }
+}
+
+// Football rolling right and back across the 11 columns (0..3 LEDs from the left), one LED
+// every two steps, with a short stop at each end. The frame follows the position, so the
+// patches turn clockwise on the way right and back the other way, like a real roll.
+void drawRollingBall(int x, int y, long step) {
+  static const uint8_t PATH[16] PROGMEM = {0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0};
+  int pos = pgm_read_byte(&PATH[step % 16]);
+  drawRows(BALL_ROLL[pos], x + pos, y);
 }
 
 // WiFi arcs, phone waves: lit one by one, then all; "no WiFi" blinks with an x.

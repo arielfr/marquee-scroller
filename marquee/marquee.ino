@@ -27,6 +27,7 @@
 
 #include "Settings.h"
 #include "I18n.h"
+#include "FootballClient.h"
 
 #define VERSION "3.0"
 
@@ -257,6 +258,9 @@ void loop() {
   if (runPendingCelebration()) {
     return;  // "Try" of a special date (web)
   }
+  if (runPendingFootball()) {
+    return;  // match event once the text has gone by, or "Try" (football.ino)
+  }
   if (scrolling) {
     // The text uses the whole display: advance it and come back on the next pass.
     scrollStep();
@@ -265,12 +269,21 @@ void loop() {
   }
 
   //Get some Weather Data to serve
+  boolean downloaded = false;
   if ((getMinutesFromLastRefresh() >= minutesBetweenDataRefresh) || lastEpoch == 0) {
     getWeatherData();
+    downloaded = true;
   }
   checkDisplay(); // this will see if we need to turn it on or off for night mode.
   if (scrolling) {
     return;  // night mode started its "good night": nothing may replace it
+  }
+  if (!downloaded) {
+    // Football: at most one ESPN request, never in the same pass as the weather download
+    footballLoop();
+    if (runPendingFootball()) {
+      return;
+    }
   }
 
   if (lastMinute != zeroPad(minute())) {
@@ -328,6 +341,7 @@ String buildScrollMessage() {
   msg += F(" ");
   msg += celebrationGreetings(celebrationsToday());  // the greeting of the day goes first
   msg += forecastScrollText();  // alerts and the today / tomorrow summary (alerts.ino)
+  msg += footballScrollText();  // live score, today's result, next match (football.ino)
 
   if (SHOW_DATE) {
     msg += TF(dayId(weekday()));
@@ -904,6 +918,17 @@ void writeCityIds() {
     f.print(F("fcTomorrow=")); f.println(SUMMARY_TOMORROW);
     f.print(F("fcToday=")); f.println(SUMMARY_TODAY);
     f.print(F("fcBeep=")); f.println(ALERT_BEEP);
+    f.print(F("fbOn=")); f.println(FOOTBALL_ENABLED);
+    f.print(F("fbLeague=")); f.println(FOOTBALL_LEAGUE);
+    f.print(F("fbTeam=")); f.println(FOOTBALL_TEAM_ID);
+    f.print(F("fbTeamName=")); f.println(FOOTBALL_TEAM_NAME);
+    f.print(F("fbKick=")); f.println(FOOTBALL_KICKOFF);
+    f.print(F("fbHalf=")); f.println(FOOTBALL_HALFTIME);
+    f.print(F("fbFinal=")); f.println(FOOTBALL_FINAL);
+    f.print(F("fbGoals=")); f.println(FOOTBALL_GOALS);
+    f.print(F("fbNext=")); f.println(FOOTBALL_NEXT);
+    f.print(F("fbResult=")); f.println(FOOTBALL_RESULT);
+    f.print(F("fbBeep=")); f.println(FOOTBALL_BEEP);
   }
   f.close();
   readCityIds();
@@ -1087,6 +1112,25 @@ void readCityIds() {
     if (line.startsWith(F("fcWindKmh="))) {
       ALERT_WIND_KMH = line.substring(10).toInt();
     }
+    readFlag(line, F("fbOn="), FOOTBALL_ENABLED);
+    if (line.startsWith(F("fbLeague="))) {
+      FOOTBALL_LEAGUE = line.substring(9);
+      FOOTBALL_LEAGUE.trim();
+    }
+    if (line.startsWith(F("fbTeam="))) {
+      FOOTBALL_TEAM_ID = strtoul(line.c_str() + 7, nullptr, 10);
+    }
+    if (line.startsWith(F("fbTeamName="))) {
+      FOOTBALL_TEAM_NAME = line.substring(11);
+      FOOTBALL_TEAM_NAME.trim();
+    }
+    readFlag(line, F("fbKick="), FOOTBALL_KICKOFF);
+    readFlag(line, F("fbHalf="), FOOTBALL_HALFTIME);
+    readFlag(line, F("fbFinal="), FOOTBALL_FINAL);
+    readFlag(line, F("fbGoals="), FOOTBALL_GOALS);
+    readFlag(line, F("fbNext="), FOOTBALL_NEXT);
+    readFlag(line, F("fbResult="), FOOTBALL_RESULT);
+    readFlag(line, F("fbBeep="), FOOTBALL_BEEP);
     if (line.indexOf("SHOW_DATE=") >= 0) {
       SHOW_DATE = line.substring(line.lastIndexOf("SHOW_DATE=") + 10).toInt();
     }
@@ -1237,5 +1281,19 @@ void sanitizeSettings() {
   ALERT_WIND_KMH = constrain(ALERT_WIND_KMH, 30, 120);
   if (OctoPrintPort < 1 || OctoPrintPort > 65535) {
     OctoPrintPort = 80;
+  }
+  if (!fbKnownLeague(FOOTBALL_LEAGUE)) {
+    FOOTBALL_LEAGUE = F("arg.1");
+  }
+  // One line of conf.txt: no line breaks; at most 40 bytes, cut where a UTF-8 character starts
+  FOOTBALL_TEAM_NAME.replace(F("\r"), F(" "));
+  FOOTBALL_TEAM_NAME.replace(F("\n"), F(" "));
+  FOOTBALL_TEAM_NAME.trim();
+  if (FOOTBALL_TEAM_NAME.length() > 40) {
+    unsigned int len = 40;
+    while (len > 0 && ((uint8_t)FOOTBALL_TEAM_NAME[len] & 0xC0) == 0x80) {
+      len--;
+    }
+    FOOTBALL_TEAM_NAME.remove(len);
   }
 }
