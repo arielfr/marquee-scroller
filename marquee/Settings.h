@@ -143,6 +143,19 @@ boolean FOOTBALL_NEXT = true;        // next match (today / tomorrow) in the scr
 boolean FOOTBALL_RESULT = true;      // result of today's match in the scrolling text, the rest of the day
 boolean FOOTBALL_BEEP = true;        // beep with each match event
 
+// Formula 1: the race weekends, from ESPN (f1.ino, F1Client) -- managed in the Web Interface
+boolean F1_ENABLED = false;      // turns everything about Formula 1 on or off
+uint32_t F1_DRIVER_ID = 0;       // ESPN id of the driver followed (5823 = Franco Colapinto); 0 = none
+String F1_DRIVER_NAME = "";      // its name, as ESPN gives it ("Franco Colapinto")
+boolean F1_START = true;         // event: the start of the race and the sprint (lights) and of qualifying
+boolean F1_POLE = true;          // event: pole position, with the top 3
+boolean F1_WINNER = true;        // event: the winner, with the podium and the checkered flag
+boolean F1_FOLLOW_SPRINT = true;       // the sprint and its qualifying are followed too
+boolean F1_NEXT = true;          // next sessions (the week of the race) in the scrolling text
+boolean F1_COUNTDOWN = true;     // "Race in 25 minutes" in the last hour
+boolean F1_RESULT = true;        // pole and winners of the day in the scrolling text, until midnight
+boolean F1_BEEP = true;          // beep with each event
+
 // OctoPrint Monitoring -- Monitor your 3D printer OctoPrint Server
 boolean OCTOPRINT_ENABLED = false;
 boolean OCTOPRINT_PROGRESS = true;

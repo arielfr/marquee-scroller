@@ -1,16 +1,14 @@
 #include "FootballClient.h"
-#include <ESP8266WiFi.h>
-#include <ESP8266HTTPClient.h>
-#include <JsonListener.h>
-#include <JsonStreamingParser.h>
 #include <time.h>
 #include <new>
-#include "NetTimeouts.h"
+#include "EspnJson.h"
 
-// JsonStreamingParser drops every byte below 0x1f inside a string, comparing a plain char:
-// with a signed char that would be every byte of a UTF-8 "é". The ESP8266's char is unsigned
-// (host tests must build with -funsigned-char).
-static_assert((char)0xE9 > 0, "char must be unsigned for JsonStreamingParser and UTF-8 names");
+using espn::copyText;
+using espn::isTrue;
+using espn::parseUtc;
+using espn::PathListener;
+using espn::toU32;
+using espn::toU8;
 
 #define FB_BASE_URL "http://site.api.espn.com/apis/site/v2/sports/soccer/"
 
@@ -20,10 +18,6 @@ static const uint32_t SCHEDULE_MAX_BYTES = 60000;
 static const uint32_t MATCH_MAX_BYTES = 48000;
 static const uint32_t TEAMS_MAX_BYTES = 80000;
 
-static const int8_t PATH_KEPT = 10;   // levels of the JSON path that are remembered
-// JsonStreamingParser keeps its nesting in a 20 place stack without checking it: reading
-// stops well before (ESPN's answers go 12 levels deep).
-static const int8_t PATH_LIMIT = 16;
 static const uint8_t TEAM_LIST_NAME_MAX = 48;  // full names for the web page ("Brighton & Hove Albion")
 
 // ---------------------------------------------------------------- small helpers
@@ -40,63 +34,6 @@ const FbTeam* FbMatch::rival(uint32_t teamId) const {
   if (home.id == teamId) return &away;
   if (away.id == teamId) return &home;
   return nullptr;
-}
-
-// Copies text into a buffer of size bytes, without the spaces around it (ESPN sends "Boca ")
-// and cut where a UTF-8 character starts, never in the middle of one.
-static void copyText(char* dst, size_t size, const char* src) {
-  while (*src == ' ') src++;
-  size_t len = strlen(src);
-  if (len > size - 1) {
-    len = size - 1;
-    while (len > 0 && ((uint8_t)src[len] & 0xC0) == 0x80) len--;  // continuation byte
-  }
-  while (len > 0 && src[len - 1] == ' ') len--;
-  memcpy(dst, src, len);
-  dst[len] = 0;
-}
-
-static uint32_t toU32(const char* text) {
-  return strtoul(text, nullptr, 10);
-}
-
-// "2", "2.0" -> 2 (0..255)
-static uint8_t toU8(const char* text) {
-  long v = atol(text);
-  return v < 0 ? 0 : v > 255 ? 255 : (uint8_t)v;
-}
-
-static bool isTrue(const char* text) {
-  return strcmp_P(text, PSTR("true")) == 0;
-}
-
-static bool readDigits(const char* s, int count, int& out) {
-  out = 0;
-  for (int i = 0; i < count; i++) {
-    if (s[i] < '0' || s[i] > '9') return false;
-    out = out * 10 + (s[i] - '0');
-  }
-  return true;
-}
-
-// "2026-12-07T01:00Z" or "2026-12-07T01:00:00Z" -> UTC epoch (0 when it is not a date).
-// Days from the civil date as in H. Hinnant's "chrono-compatible low-level date algorithms".
-static uint32_t parseUtc(const char* s) {
-  int y, mo, d, h, mi, sec = 0;
-  if (strlen(s) < 16 || !readDigits(s, 4, y) || s[4] != '-' || !readDigits(s + 5, 2, mo) || s[7] != '-' ||
-      !readDigits(s + 8, 2, d) || s[10] != 'T' || !readDigits(s + 11, 2, h) || s[13] != ':' ||
-      !readDigits(s + 14, 2, mi)) {
-    return 0;
-  }
-  if (s[16] == ':' && !readDigits(s + 17, 2, sec)) return 0;
-  if (y < 1970 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sec > 60) return 0;
-  y -= mo <= 2;
-  int32_t era = y / 400;
-  uint32_t yoe = y - era * 400;                                       // [0, 399]
-  uint32_t doy = (153 * (mo > 2 ? mo - 3 : mo + 9) + 2) / 5 + d - 1;  // [0, 365]
-  uint32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;              // [0, 146096]
-  int32_t days = era * 146097 + (int32_t)doe - 719468;
-  return (uint32_t)days * 86400UL + h * 3600UL + mi * 60UL + sec;
 }
 
 // Phase from status.type.name; PHASE_UNKNOWN when the name is not known (decided by the state).
@@ -139,88 +76,17 @@ static const char KEY_NAMES[] PROGMEM =
   "shortDisplayName\0displayName\0details\0scoringPlay\0shootout\0penaltyKick\0"
   "ownGoal\0clock\0athletesInvolved\0sports\0leagues\0teams\0";
 
-static uint8_t keyCode(const char* key) {
-  const char* name = KEY_NAMES;
-  uint8_t code = 1;
-  while (pgm_read_byte(name)) {
-    if (strcmp_P(key, name) == 0) return code;
-    name += strlen_P(name) + 1;
-    code++;
-  }
-  return K_OTHER;
-}
-
-// Keeps the path to the value being read (key of each object, position in each array) so
-// the parsers below can tell "events[0].competitions[0].competitors[1].team.id" from the
-// many other "id" of the answer. The answer is never kept: only what the parsers copy.
-class PathListener : public JsonListener {
-  public:
-    bool done = false;  // read enough: the rest of the answer is not needed
-    bool bad = false;   // nested too deep for JsonStreamingParser
-
-    virtual ~PathListener() {}
-    void whitespace(char) override {}
-    void startDocument() override {}
-    void endDocument() override {}
-    void key(String name) override {
-      if (depth >= 0 && depth < PATH_KEPT) path[depth].key = keyCode(name.c_str());
-    }
-    void value(String text) override {
-      if (!done) onValue(text.c_str());
-      nextItem();
-    }
-    void startObject() override { push(false); }
-    void startArray() override { push(true); }
-    void endObject() override { pop(); }
-    void endArray() override { pop(); }
-
-  protected:
-    struct Level {
-      uint8_t key;    // objects: key being read
-      uint8_t index;  // arrays: position being read (up to 255)
-      bool array;
-    };
-    Level path[PATH_KEPT];
-    int8_t depth = -1;  // level of the object or array being read (0 = the whole answer)
-
-    uint8_t keyAt(int8_t level) const { return path[level].array ? (uint8_t)K_OTHER : path[level].key; }
-    int indexAt(int8_t level) const { return path[level].array ? path[level].index : -1; }
-
-    virtual void onValue(const char* text) = 0;
-    virtual void onStart() {}  // an object or array starts at path[depth]
-    virtual void onEnd() {}    // the object or array at path[depth] ends
-
-  private:
-    void push(bool array) {
-      depth++;
-      if (depth >= PATH_LIMIT) {
-        bad = true;
-        return;
-      }
-      if (depth < PATH_KEPT) {
-        path[depth].key = K_OTHER;
-        path[depth].index = 0;
-        path[depth].array = array;
-      }
-      if (!done) onStart();
-    }
-    void pop() {
-      if (!done && depth >= 0) onEnd();
-      depth--;
-      nextItem();
-    }
-    void nextItem() {
-      if (depth >= 0 && depth < PATH_KEPT && path[depth].array && path[depth].index < 255) path[depth].index++;
-    }
-};
-
 // One ESPN event (a match) whose object is path[base]; the same layout in the schedule
 // (events[i]) and in the scoreboard of one match (the whole answer). In the schedule the
 // score is an object {value, displayValue}, in the scoreboard a string: both are read.
 class EventListener : public PathListener {
+  public:
+    EventListener() : PathListener(KEY_NAMES) {}
+
   protected:
     int8_t base = 0;
     FbMatch* match = nullptr;
+    FbGoals* goals = nullptr;  // nullptr: the goals are not kept (the schedule)
 
     // Each subclass says when path[base] is one of its events.
     virtual bool inEvent() const = 0;
@@ -252,6 +118,7 @@ class EventListener : public PathListener {
       if (!inEvent()) return;
       if (depth == base) {
         memset((void*)match, 0, sizeof(*match));  // every default of FbMatch is 0 (no temporary on the stack)
+        if (goals) goals->count = 0;
         leaguePriority = 0;
         phaseName = PHASE_UNKNOWN;
         completed = false;
@@ -274,8 +141,8 @@ class EventListener : public PathListener {
         (home ? match->home : match->away) = side;
       } else if (depth == base + 4 && inCompetition(K_DETAILS)) {
         // Shoot-out kicks are scoring plays too ("Penalty - Scored" at 120'): not goals.
-        if (scoring && !shootout && match->goalCount < FB_MAX_GOALS) {
-          match->goals[match->goalCount++] = goal;
+        if (goals && scoring && !shootout && goals->count < FB_MAX_GOALS) {
+          goals->list[goals->count++] = goal;
         }
       }
     }
@@ -416,10 +283,12 @@ class ScheduleListener : public EventListener {
 class MatchListener : public EventListener {
   public:
     FbMatch result;
+    FbGoals resultGoals;
 
     MatchListener() {
       base = 0;
       match = &result;
+      goals = &resultGoals;
     }
 
   protected:
@@ -433,6 +302,8 @@ class MatchListener : public EventListener {
 // {league}/teams: { "sports": [ { "leagues": [ { "teams": [ { "team": {...} }, ... ] } ] } ] }
 class TeamsListener : public PathListener {
   public:
+    TeamsListener() : PathListener(KEY_NAMES) {}
+
     FootballClient::TeamCallback callback = nullptr;
     void* context = nullptr;
     uint16_t count = 0;
@@ -473,170 +344,13 @@ class TeamsListener : public PathListener {
 
 // ---------------------------------------------------------------- download
 
-// Feeds JsonStreamingParser, turning "\uXXXX" escapes into UTF-8 first: the library decodes
-// them wrong (and anything above 0x7F as a space). ESPN sends plain UTF-8 today.
-class JsonFeeder {
-  public:
-    explicit JsonFeeder(JsonListener* listener) { parser.setListener(listener); }
-
-    void put(char c) {
-      if (hexLeft) {
-        int v = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : 0;
-        code = (code << 4) | v;
-        if (--hexLeft == 0) codepoint(code);
-        return;
-      }
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-          if (c == 'u') {
-            hexLeft = 4;
-            code = 0;
-            return;
-          }
-          parser.parse('\\');
-        } else if (c == '\\') {
-          escaped = true;
-          return;
-        } else if (c == '"') {
-          inString = false;
-        }
-      } else if (c == '"') {
-        inString = true;
-      }
-      high = 0;
-      parser.parse(c);
-    }
-
-  private:
-    JsonStreamingParser parser;
-    bool inString = false;
-    bool escaped = false;
-    uint8_t hexLeft = 0;
-    uint32_t code = 0;
-    uint32_t high = 0;  // first half of a surrogate pair
-
-    void codepoint(uint32_t cp) {
-      if (cp >= 0xD800 && cp < 0xDC00) {
-        high = cp;
-        return;
-      }
-      if (cp >= 0xDC00 && cp < 0xE000) {
-        if (!high) return;
-        cp = 0x10000 + ((high - 0xD800) << 10) + (cp - 0xDC00);
-      }
-      high = 0;
-      if (cp == '"' || cp == '\\') {
-        parser.parse('\\');
-        parser.parse((char)cp);
-      } else if (cp < 0x20) {
-        parser.parse(' ');
-      } else if (cp < 0x80) {
-        parser.parse((char)cp);
-      } else if (cp < 0x800) {
-        parser.parse((char)(0xC0 | (cp >> 6)));
-        parser.parse((char)(0x80 | (cp & 0x3F)));
-      } else if (cp < 0x10000) {
-        parser.parse((char)(0xE0 | (cp >> 12)));
-        parser.parse((char)(0x80 | ((cp >> 6) & 0x3F)));
-        parser.parse((char)(0x80 | (cp & 0x3F)));
-      } else {
-        parser.parse((char)(0xF0 | (cp >> 18)));
-        parser.parse((char)(0x80 | ((cp >> 12) & 0x3F)));
-        parser.parse((char)(0x80 | ((cp >> 6) & 0x3F)));
-        parser.parse((char)(0x80 | (cp & 0x3F)));
-      }
-    }
-};
-
-// GETs FB_BASE_URL + path and reads the answer into listener, a few bytes at a time, until it
-// says it has enough (then the connection is closed: the rest is never downloaded), the answer
-// ends, maxBytes were read or the deadline passed. true when the listener got what it needed.
+// GETs FB_BASE_URL + path into listener (espn::fetch).
 static bool fetchJson(const String& path, PathListener& listener, uint32_t maxBytes, const char* what, String& error) {
-  uint32_t start = millis();
   String url;
   url.reserve(sizeof(FB_BASE_URL) + path.length());
   url = F(FB_BASE_URL);
   url += path;
-
-  JsonFeeder* feeder = new (std::nothrow) JsonFeeder(&listener);  // ~0.6 KB, only while reading
-  if (!feeder) {
-    error = F("memory");
-    Serial.printf_P(PSTR("[football] %s: no memory\n"), what);
-    return false;
-  }
-
-  WiFiClient client;
-  HTTPClient http;
-  http.setTimeout(HTTP_TIMEOUT_MS);
-  http.useHTTP10(true);  // plain body, no chunks: parsed straight from the stream
-  http.setReuse(false);
-  http.setUserAgent(F("marquee-scroller"));
-  int code = 0;
-  uint32_t bytes = 0;
-  uint32_t heapMin = ESP.getFreeHeap();
-  const char* stop = "end";
-  if (!http.begin(client, url)) {
-    error = F("URL");
-    code = -1;
-  } else {
-    code = http.GET();
-    if (code != HTTP_CODE_OK) {
-      error = code < 0 ? HTTPClient::errorToString(code) : String(F("HTTP ")) + code;
-    } else {
-      WiFiClient* stream = http.getStreamPtr();
-      uint8_t buff[128];
-      uint32_t readStart = millis();
-      while (stream->connected() || stream->available()) {
-        if (millis() - readStart > HTTP_READ_DEADLINE_MS) {
-          stop = "timeout";
-          break;
-        }
-        if (bytes >= maxBytes) {
-          stop = "bytes";
-          break;
-        }
-        size_t size = stream->available();
-        if (!size) {
-          delay(1);
-          continue;
-        }
-        int got = stream->readBytes(buff, size > sizeof(buff) ? sizeof(buff) : size);
-        int i = 0;
-        while (i < got && !listener.done && !listener.bad) {
-          feeder->put((char)buff[i++]);
-        }
-        bytes += i;
-        uint32_t heap = ESP.getFreeHeap();
-        if (heap < heapMin) heapMin = heap;
-        if (listener.bad) {
-          stop = "nesting";
-          break;
-        }
-        if (listener.done) {
-          stop = "enough";
-          break;
-        }
-      }
-      if (listener.done && !listener.bad) {
-        error = "";
-      } else if (listener.bad) {
-        error = F("JSON nesting");
-      } else if (stop[0] == 't') {
-        error = F("timeout");
-      } else if (stop[0] == 'b') {
-        error = F("too big");
-      } else {
-        error = F("JSON");  // the answer ended before what was needed
-      }
-    }
-  }
-  client.stop();  // without reading the rest of the answer
-  http.end();
-  delete feeder;
-  Serial.printf_P(PSTR("[football] %s: HTTP %d, %u bytes (%s), %u ms, heap min %u%s%s\n"), what, code, bytes, stop,
-                  (unsigned)(millis() - start), heapMin, error.length() ? ", error " : "", error.c_str());
-  return error.length() == 0;
+  return espn::fetch(url, listener, maxBytes, "football", what, error);
 }
 
 // ---------------------------------------------------------------- requests
@@ -673,7 +387,7 @@ bool FootballClient::updateFixtures(uint32_t teamId) {
   return ok;
 }
 
-bool FootballClient::updateMatch(uint32_t eventId, FbMatch& out) {
+bool FootballClient::updateMatch(uint32_t eventId, FbMatch& out, FbGoals* goals) {
   if (eventId == 0) {
     error = F("no match");
     return false;
@@ -701,8 +415,9 @@ bool FootballClient::updateMatch(uint32_t eventId, FbMatch& out) {
       memcpy(m.leagueName, out.leagueName, sizeof(m.leagueName));
     }
     out = m;
+    if (goals) *goals = listener->resultGoals;
     Serial.printf_P(PSTR("[football] match %u: %s %u-%u %s, phase %u, %s, %u goals\n"), m.id, m.home.abbr, m.home.score,
-                    m.away.score, m.away.abbr, m.phase, m.clock, m.goalCount);
+                    m.away.score, m.away.abbr, m.phase, m.clock, listener->resultGoals.count);
   }
   delete listener;
   return ok;

@@ -546,6 +546,9 @@ void drawIcon(uint8_t icon, int x, int y, long step) {
     case ICON_BALL:
       drawRollingBall(x, y, step);
       break;
+    case ICON_FLAG:
+      drawWavingFlag(x, y, step);
+      break;
     case ICON_CHECK: {  // drawn stroke by stroke (step 0..8)
       static const int8_t points[8][2] = {{2, 4}, {3, 5}, {4, 6}, {5, 5}, {6, 4}, {7, 3}, {8, 2}, {9, 1}};
       int count = step > 8 ? 8 : step;
@@ -610,6 +613,24 @@ void drawWindArrow(int x, int y, long step) {
     int n = (s + side + 8) % 8;
     for (int k = 1; k <= 2; k++) {
       matrix.drawPixel(x + tx - dirs[n][0] * k, y + ty - dirs[n][1] * k, HIGH);
+    }
+  }
+}
+
+// Checkered flag on its pole (column 0): five columns of 2x2 squares, 6 rows high. A wave
+// runs along it away from the pole, lowering one column of squares at a time by one LED
+// (the column next to the pole stays put); it moves one column every three steps.
+void drawWavingFlag(int x, int y, long step) {
+  matrix.drawFastVLine(x, y, 8, HIGH);
+  int wave = 1 + (step / 3) % 5;  // column of squares lowered (1..4; 5 = none, a short rest)
+  for (int q = 0; q < 5; q++) {
+    int off = q == wave ? 1 : 0;
+    for (int c = 0; c < 2; c++) {
+      for (int r = 0; r < 6; r++) {
+        if ((q + r / 2) % 2 == 0) {
+          matrix.drawPixel(x + 1 + 2 * q + c, y + r + off, HIGH);
+        }
+      }
     }
   }
 }

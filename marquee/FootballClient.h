@@ -73,6 +73,14 @@ struct FbGoal {
   bool ownGoal = false;
 };
 
+// The goals of a match, in the order they were scored. Only the followed match has them
+// (updateMatch()), and only while it is being played: apart from FbMatch so the next matches
+// do not keep room for them (~0.5 KB each: the RAM the news download needs).
+struct FbGoals {
+  uint8_t count = 0;
+  FbGoal list[FB_MAX_GOALS];
+};
+
 struct FbMatch {
   uint32_t id = 0;               // ESPN event id; 0 = empty
   uint32_t kickoff = 0;          // UTC epoch
@@ -83,8 +91,6 @@ struct FbMatch {
   char clock[10] = "";           // "67'", "45'+2'", "HT", "FT" (ESPN shortDetail while in play)
   FbTeam home;
   FbTeam away;
-  uint8_t goalCount = 0;         // only filled by updateMatch()
-  FbGoal goals[FB_MAX_GOALS];    // in the order they were scored
 
   // The team with this id in the match (nullptr when it does not play it) and its rival.
   const FbTeam* team(uint32_t teamId) const;
@@ -101,9 +107,9 @@ class FootballClient {
     const FbMatch& fixture(int i) const { return next[i]; }
     uint32_t fixturesUpdated() const { return fixturesAt; }  // UTC epoch of the last good download
 
-    // One match by its event id: state, clock, score and goals, written into out (which is
-    // left as it was on failure). Blocks for ~0.3 s.
-    bool updateMatch(uint32_t eventId, FbMatch& out);
+    // One match by its event id: state, clock and score written into out, its goals into
+    // goals (nullptr: not kept). Both are left as they were on failure. Blocks for ~0.3 s.
+    bool updateMatch(uint32_t eventId, FbMatch& out, FbGoals* goals);
 
     // Teams of a league ("arg.1"), in ESPN's (alphabetical) order, for the web page: onTeam is
     // called for each one while the list is read; nothing is kept. false when it failed.
