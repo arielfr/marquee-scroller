@@ -28,6 +28,7 @@
 #include "Settings.h"
 #include "I18n.h"
 #include "FootballClient.h"
+#include "F1Client.h"
 
 #define VERSION "3.0"
 
@@ -261,6 +262,9 @@ void loop() {
   if (runPendingFootball()) {
     return;  // match event once the text has gone by, or "Try" (football.ino)
   }
+  if (runPendingF1()) {
+    return;  // race event once the text has gone by, or "Try" (f1.ino)
+  }
   if (scrolling) {
     // The text uses the whole display: advance it and come back on the next pass.
     scrollStep();
@@ -279,9 +283,12 @@ void loop() {
     return;  // night mode started its "good night": nothing may replace it
   }
   if (!downloaded) {
-    // Football: at most one ESPN request, never in the same pass as the weather download
-    footballLoop();
-    if (runPendingFootball()) {
+    // Football and Formula 1: at most one ESPN request per pass, never in the same pass as
+    // the weather download
+    if (!footballLoop()) {
+      f1Loop();
+    }
+    if (runPendingFootball() || runPendingF1()) {
       return;
     }
   }
@@ -342,6 +349,7 @@ String buildScrollMessage() {
   msg += celebrationGreetings(celebrationsToday());  // the greeting of the day goes first
   msg += forecastScrollText();  // alerts and the today / tomorrow summary (alerts.ino)
   msg += footballScrollText();  // live score, today's result, next match (football.ino)
+  msg += f1ScrollText();        // session being driven, results of the day, next sessions (f1.ino)
 
   if (SHOW_DATE) {
     msg += TF(dayId(weekday()));
@@ -929,6 +937,17 @@ void writeCityIds() {
     f.print(F("fbNext=")); f.println(FOOTBALL_NEXT);
     f.print(F("fbResult=")); f.println(FOOTBALL_RESULT);
     f.print(F("fbBeep=")); f.println(FOOTBALL_BEEP);
+    f.print(F("f1On=")); f.println(F1_ENABLED);
+    f.print(F("f1Driver=")); f.println(F1_DRIVER_ID);
+    f.print(F("f1DriverName=")); f.println(F1_DRIVER_NAME);
+    f.print(F("f1Start=")); f.println(F1_START);
+    f.print(F("f1Pole=")); f.println(F1_POLE);
+    f.print(F("f1Winner=")); f.println(F1_WINNER);
+    f.print(F("f1Sprint=")); f.println(F1_FOLLOW_SPRINT);
+    f.print(F("f1Next=")); f.println(F1_NEXT);
+    f.print(F("f1Count=")); f.println(F1_COUNTDOWN);
+    f.print(F("f1Result=")); f.println(F1_RESULT);
+    f.print(F("f1Beep=")); f.println(F1_BEEP);
   }
   f.close();
   readCityIds();
@@ -1131,6 +1150,22 @@ void readCityIds() {
     readFlag(line, F("fbNext="), FOOTBALL_NEXT);
     readFlag(line, F("fbResult="), FOOTBALL_RESULT);
     readFlag(line, F("fbBeep="), FOOTBALL_BEEP);
+    readFlag(line, F("f1On="), F1_ENABLED);
+    if (line.startsWith(F("f1Driver="))) {
+      F1_DRIVER_ID = strtoul(line.c_str() + 9, nullptr, 10);
+    }
+    if (line.startsWith(F("f1DriverName="))) {
+      F1_DRIVER_NAME = line.substring(13);
+      F1_DRIVER_NAME.trim();
+    }
+    readFlag(line, F("f1Start="), F1_START);
+    readFlag(line, F("f1Pole="), F1_POLE);
+    readFlag(line, F("f1Winner="), F1_WINNER);
+    readFlag(line, F("f1Sprint="), F1_FOLLOW_SPRINT);
+    readFlag(line, F("f1Next="), F1_NEXT);
+    readFlag(line, F("f1Count="), F1_COUNTDOWN);
+    readFlag(line, F("f1Result="), F1_RESULT);
+    readFlag(line, F("f1Beep="), F1_BEEP);
     if (line.indexOf("SHOW_DATE=") >= 0) {
       SHOW_DATE = line.substring(line.lastIndexOf("SHOW_DATE=") + 10).toInt();
     }
@@ -1285,15 +1320,21 @@ void sanitizeSettings() {
   if (!fbKnownLeague(FOOTBALL_LEAGUE)) {
     FOOTBALL_LEAGUE = F("arg.1");
   }
-  // One line of conf.txt: no line breaks; at most 40 bytes, cut where a UTF-8 character starts
-  FOOTBALL_TEAM_NAME.replace(F("\r"), F(" "));
-  FOOTBALL_TEAM_NAME.replace(F("\n"), F(" "));
-  FOOTBALL_TEAM_NAME.trim();
-  if (FOOTBALL_TEAM_NAME.length() > 40) {
+  confName(FOOTBALL_TEAM_NAME);
+  confName(F1_DRIVER_NAME);
+}
+
+// A name kept on one line of conf.txt: no line breaks; at most 40 bytes, cut where a UTF-8
+// character starts.
+void confName(String& name) {
+  name.replace(F("\r"), F(" "));
+  name.replace(F("\n"), F(" "));
+  name.trim();
+  if (name.length() > 40) {
     unsigned int len = 40;
-    while (len > 0 && ((uint8_t)FOOTBALL_TEAM_NAME[len] & 0xC0) == 0x80) {
+    while (len > 0 && ((uint8_t)name[len] & 0xC0) == 0x80) {
       len--;
     }
-    FOOTBALL_TEAM_NAME.remove(len);
+    name.remove(len);
   }
 }

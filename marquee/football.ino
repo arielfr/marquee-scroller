@@ -39,8 +39,11 @@ const uint8_t FB_ANIM_NONE = 0, FB_ANIM_GOAL = 1, FB_ANIM_VICTORY = 2;
 FootballClient footballClient;
 
 // The match followed: copied from the fixtures, then overwritten by every updateMatch().
-// It is the only FbMatch outside the client (~0.7 KB).
+// It is the only FbMatch outside the client (~0.2 KB). Its goals are in fbGoals (~0.5 KB),
+// which only exists from the first question about the match until it is over: the rest of
+// the time that RAM is free for the news download.
 FbMatch fbMatch;
+FbGoals* fbGoals = nullptr;
 boolean fbBaseline = false;  // fbMatch holds the last state seen: the next answer is compared with it
 boolean fbDone = false;      // no more polls for fbMatch: ended, suspended, postponed or given up
 uint32_t fbLastPoll = 0;     // UTC epoch of the last good answer about fbMatch (0 = never asked)
@@ -225,9 +228,29 @@ void fbClearQueue() {
   fbQueueCount = 0;
 }
 
+// Goals kept of the followed match (0 when there is no room for them yet).
+uint8_t fbGoalCount() {
+  return fbGoals ? fbGoals->count : 0;
+}
+
+// Room for the goals, made when the match is asked about (nullptr when there is no memory:
+// the goals are then announced without names).
+FbGoals* fbNeedGoals() {
+  if (fbGoals == nullptr) {
+    fbGoals = new (std::nothrow) FbGoals();
+  }
+  return fbGoals;
+}
+
+void fbFreeGoals() {
+  delete fbGoals;
+  fbGoals = nullptr;
+}
+
 // Forgets everything about the team followed before (another one was chosen).
 void fbForget() {
   fbMatch.id = 0;
+  fbFreeGoals();
   fbBaseline = false;
   fbDone = false;
   fbLastPoll = 0;
@@ -263,10 +286,12 @@ void fbCheckEnd(uint32_t now, boolean seen) {
     }
     fbKeepResult(endedAt);
     fbDone = true;
+    fbFreeGoals();
     fbFixturesDue = now;  // the next match
     Serial.printf_P(PSTR("[football] match %u over (phase %u)\n"), m.id, m.phase);
   } else if (m.phase == FB_POSTPONED) {
     fbDone = true;
+    fbFreeGoals();
     fbFixturesDue = now;
     Serial.printf_P(PSTR("[football] match %u postponed\n"), m.id);
   }
@@ -329,15 +354,16 @@ void fbAnnounceGoals(uint8_t prevHome, uint8_t prevAway) {
     return;  // nothing new (or a goal was cancelled)
   }
   // Goals of each side in the list
+  const uint8_t goalCount = fbGoalCount();
   uint8_t listedHome = 0, listedAway = 0;
-  for (int i = 0; i < m.goalCount; i++) {
-    if (m.goals[i].teamId == m.home.id) listedHome++;
-    else if (m.goals[i].teamId == m.away.id) listedAway++;
+  for (int i = 0; i < goalCount; i++) {
+    if (fbGoals->list[i].teamId == m.home.id) listedHome++;
+    else if (fbGoals->list[i].teamId == m.away.id) listedAway++;
   }
-  boolean complete = listedHome == m.home.score && listedAway == m.away.score && m.goalCount == total;
+  boolean complete = listedHome == m.home.score && listedAway == m.away.score && goalCount == total;
   uint8_t h = 0, a = 0;  // running score along the list
-  for (int i = 0; i < m.goalCount && i < total; i++) {
-    const FbGoal& g = m.goals[i];
+  for (int i = 0; i < goalCount && i < total; i++) {
+    const FbGoal& g = fbGoals->list[i];
     if (g.teamId == m.home.id) h++;
     else if (g.teamId == m.away.id) a++;
     if (i >= before) {
@@ -346,7 +372,7 @@ void fbAnnounceGoals(uint8_t prevHome, uint8_t prevAway) {
     }
   }
   // Goals in the score but not (yet) in the list: by side, without names
-  int unlisted = total - max(before, (int)m.goalCount);
+  int unlisted = total - max(before, (int)goalCount);
   int extraHome = m.home.score > listedHome ? m.home.score - listedHome : 0;
   for (int i = 0; i < unlisted; i++) {
     boolean home = i < extraHome;
@@ -523,7 +549,7 @@ boolean fbRestore(uint32_t now) {
   fbMatch.league[0] = 0;
   fbMatch.leagueName[0] = 0;
   fbStamp();
-  if (!footballClient.updateMatch(id, fbMatch)) {
+  if (!footballClient.updateMatch(id, fbMatch, fbNeedGoals())) {
     fbMatch.id = 0;
     return true;
   }
@@ -561,6 +587,7 @@ void fbSelectMatch(uint32_t now) {
     if (f.id == fbMatch.id) {
       if (fbLastPoll == 0) {
         fbMatch = f;  // not asked about yet: the kick-off time may have changed
+        fbFreeGoals();
         fbBaseline = fbFixtureIsStart(f, now);
       } else if (fbMatch.leagueName[0] == 0) {  // restored after a restart: no league
         memcpy(fbMatch.league, f.league, sizeof(fbMatch.league));
@@ -572,6 +599,7 @@ void fbSelectMatch(uint32_t now) {
       return;  // a match being played is never dropped
     }
     fbMatch = f;  // a new match
+    fbFreeGoals();
     fbBaseline = fbFixtureIsStart(f, now);
     fbDone = false;
     fbLastPoll = 0;
@@ -597,6 +625,7 @@ boolean fbPollDue(uint32_t now) {
   }
   if (now > fbMatch.kickoff + FB_GIVE_UP_S) {
     fbDone = true;  // still not over: something unusual (ESPN will say with the fixtures)
+    fbFreeGoals();
     fbFixturesDue = now;
     Serial.printf_P(PSTR("[football] match %u: given up\n"), fbMatch.id);
     return false;
@@ -611,7 +640,7 @@ void fbPoll(uint32_t now) {
   boolean seen = fbBaseline;
   fbNextPoll = now + FB_POLL_EVERY_S;
   fbStamp();
-  if (!footballClient.updateMatch(fbMatch.id, fbMatch)) {
+  if (!footballClient.updateMatch(fbMatch.id, fbMatch, fbNeedGoals())) {
     return;
   }
   fbLastPoll = now;
@@ -623,32 +652,37 @@ void fbPoll(uint32_t now) {
   fbCheckEnd(now, seen);
 }
 
-// Called by loop() on the passes without a text scrolling: at most one request.
-void footballLoop() {
+// Called by loop() on the passes without a text scrolling: at most one request. True when it
+// made one.
+boolean footballLoop() {
   if (!FOOTBALL_ENABLED || FOOTBALL_TEAM_ID == 0) {
-    return;
+    return false;
   }
   if (fbTeam != FOOTBALL_TEAM_ID) {
     fbForget();
   }
   if (!clockIsSet() || WiFi.status() != WL_CONNECTED || fbQueueCount > 0 || fbTry >= 0) {
-    return;  // (announcements are played first)
+    return false;  // (announcements are played first)
   }
   if (fbRequested && millis() - fbLastRequestMs < FB_GAP_MS) {
-    return;
+    return false;
   }
   uint32_t now = time(nullptr);
   if (!fbRestoreDone) {
     fbRestoreDone = true;
     if (fbRestore(now)) {
-      return;
+      return true;
     }
   }
   if (fbPollDue(now)) {
     fbPoll(now);
-  } else if (now >= fbFixturesDue) {
-    fbDownloadFixtures(now);
+    return true;
   }
+  if (now >= fbFixturesDue) {
+    fbDownloadFixtures(now);
+    return true;
+  }
+  return false;
 }
 
 // The web page saved the settings: the fixtures are downloaded again (and everything about
@@ -805,14 +839,15 @@ void fbMatchJson(JsonObject out, const FbMatch& m, boolean goals) {
   fbTeamJson(out["home"].to<JsonObject>(), m.home);
   fbTeamJson(out["away"].to<JsonObject>(), m.away);
   if (goals) {
+    const uint8_t goalCount = fbGoalCount();
     JsonArray list = out["goals"].to<JsonArray>();
-    for (int i = 0; i < m.goalCount; i++) {
+    for (int i = 0; i < goalCount; i++) {
       JsonObject g = list.add<JsonObject>();
-      g["team"] = m.goals[i].teamId;
-      g["clock"] = (const char*)m.goals[i].clock;
-      g["scorer"] = (const char*)m.goals[i].scorer;
-      if (m.goals[i].penalty) g["penalty"] = true;
-      if (m.goals[i].ownGoal) g["own_goal"] = true;
+      g["team"] = fbGoals->list[i].teamId;
+      g["clock"] = (const char*)fbGoals->list[i].clock;
+      g["scorer"] = (const char*)fbGoals->list[i].scorer;
+      if (fbGoals->list[i].penalty) g["penalty"] = true;
+      if (fbGoals->list[i].ownGoal) g["own_goal"] = true;
     }
   }
 }

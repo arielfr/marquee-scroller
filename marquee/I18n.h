@@ -44,6 +44,24 @@ extern uint8_t uiLang;
   X(T_FB_NEXT, "Próximos partidos (hoy y mañana)", "Next matches (today and tomorrow)") \
   X(T_FB_RESULT, "Resultado del partido de hoy, el resto del día", "Today's result, for the rest of the day") \
   X(T_FB_NO_TEAM, "Todavía no elegiste un equipo: elegilo en ", "No team chosen yet: choose one in ") \
+  /* Formula 1 page (web.ino) */ \
+  X(T_NAV_F1, "Fórmula 1", "Formula 1") \
+  X(T_F1_ENABLE, "Fórmula 1 en la pantalla", "Formula 1 on the display") \
+  X(T_F1_NOTE, "Datos de ESPN (API no oficial, sin API key). Los horarios se muestran en la zona horaria del reloj. Si un día deja de funcionar, el reloj simplemente no muestra nada nuevo.", "Data from ESPN (unofficial API, no API key). Times are shown in the clock's time zone. If it stops working some day, the clock simply shows nothing new.") \
+  X(T_F1_DRIVER, "Piloto a seguir", "Driver to follow") \
+  X(T_F1_NO_DRIVER, "Ninguno", "None") \
+  X(T_F1_DRIVER_NOTE, "Se muestra dónde clasificó y dónde terminó, aunque no esté en el podio.", "Where the driver qualified and finished is shown, even off the podium.") \
+  X(T_F1_DRIVERS_FAILED, "No se pudo descargar la lista de pilotos: ", "The list of drivers could not be downloaded: ") \
+  X(T_F1_EVENTS, "Avisos", "Events") \
+  X(T_F1_START, "Largada (con el semáforo) y comienzo de la clasificación", "Race start (with the start lights) and start of qualifying") \
+  X(T_F1_POLE, "Pole position, con el top 3", "Pole position, with the top 3") \
+  X(T_F1_WINNER, "Ganador, con el podio y la bandera a cuadros", "Winner, with the podium and the checkered flag") \
+  X(T_F1_SPRINT, "Seguir también el sprint y su clasificación", "Follow the sprint and its qualifying too") \
+  X(T_F1_BEEP, "Sonido en cada aviso", "Sound on each event") \
+  X(T_F1_SCROLL, "En el texto", "In the scrolling text") \
+  X(T_F1_NEXT, "Próximo GP y horarios (la semana de la carrera)", "Next GP and times (the week of the race)") \
+  X(T_F1_COUNTDOWN, "Cuenta regresiva en la última hora", "Countdown in the last hour") \
+  X(T_F1_RESULT, "Pole y ganador del día, hasta la medianoche", "Pole and winner of the day, until midnight") \
   X(T_DATES_TITLE, "Fechas especiales", "Special dates") \
   X(T_DATE_XMAS, "Navidad (25 de diciembre): árbol con luces y nieve", "Christmas (December 25): tree with lights and snow") \
   X(T_DATE_NEW_YEAR, "Año Nuevo (1 de enero): fuegos artificiales", "New Year (January 1): fireworks") \
@@ -231,6 +249,31 @@ extern uint8_t uiLang;
   X(D_FB_NONE, "No hay partidos próximos", "No upcoming matches") \
   X(D_FB_NO_TEAM, "Elegí un equipo", "Choose a team") \
   X(D_FB_WAITING, "Todavía no se descargaron los partidos", "The matches have not been downloaded yet") \
+  /* Formula 1 (f1.ino): {1} session or driver, {2} time or GP */ \
+  X(D_F1_GP, "GP de {}", "{} GP") \
+  X(D_F1_S_QUALI, "Clasificación", "Qualifying") \
+  X(D_F1_S_RACE, "Carrera", "Race") \
+  X(D_F1_S_SQ, "Clasificación sprint", "Sprint qualifying") \
+  X(D_F1_S_SPRINT, "Sprint", "") \
+  X(D_F1_TODAY, "{1} hoy {2}", "{1} today {2}") \
+  X(D_F1_TOMORROW, "{1} mañana {2}", "{1} tomorrow {2}") \
+  X(D_F1_ON, "{1} el {2}", "{1} on {2}") \
+  X(D_F1_IN, "{1} en {2}", "{1} in {2}") \
+  X(D_F1_FROM_POLE, ", larga desde la pole {}", ", {} on pole") \
+  X(D_F1_LIVE, "{} en curso", "{} live") \
+  X(D_F1_LAP, ", vuelta {}", ", lap {}") \
+  X(D_F1_POLE, "Pole: {}", "") \
+  X(D_F1_SPRINT_POLE, "Pole del sprint: {}", "Sprint pole: {}") \
+  X(D_F1_WON, "Ganó {1} el {2}", "{1} won the {2}") \
+  X(D_F1_SPRINT_WON, "Ganó {} el sprint", "{} won the sprint") \
+  X(D_F1_RACE_START, "¡Largó el {}!", "The {} is under way!") \
+  X(D_F1_SPRINT_START, "¡Largó el sprint del {}!", "The {} sprint is under way!") \
+  X(D_F1_QUALI_START, "Empezó la clasificación del {}", "{} qualifying has started") \
+  X(D_F1_SQ_START, "Empezó la clasificación sprint del {}", "{} sprint qualifying has started") \
+  X(D_F1_POLE_FOR, "¡Pole para {}!", "Pole position for {}!") \
+  X(D_F1_SPRINT_POLE_FOR, "¡Pole del sprint para {}!", "Sprint pole for {}!") \
+  X(D_F1_SEASON_OVER, "Temporada terminada: ESPN todavía no publicó el calendario nuevo", "Season over: ESPN has not published the new calendar yet") \
+  X(D_F1_WAITING, "Todavía no se descargó el calendario", "The calendar has not been downloaded yet") \
   X(D_SUMMER, "Hoy empieza el verano: el día más largo del año", "Summer starts today: the longest day of the year") \
   X(D_WINTER, "Hoy empieza el invierno: la noche más larga del año", "Winter starts today: the longest night of the year") \
   X(D_HALLOWEEN, "¡Feliz Halloween!", "Happy Halloween!") \

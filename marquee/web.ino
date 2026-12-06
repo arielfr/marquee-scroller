@@ -12,14 +12,17 @@
 #include "WebStyle.h"
 #include "I18n.h"
 #include "FootballClient.h"
+#include "F1Client.h"
 
 #define REPO_URL "https://github.com/arielfr/marquee-scroller"
 
 HtmlWriter html(server);
 extern FootballClient footballClient;  // football.ino
+extern F1Client f1Client;              // f1.ino
+extern F1Weekend f1Wk;
 
 // Which tab is highlighted in the top bar
-const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_DATES = 6, PAGE_NONE = 7, PAGE_FOOTBALL = 8;
+const uint8_t PAGE_HOME = 0, PAGE_SETTINGS = 1, PAGE_NEWS = 2, PAGE_OCTOPRINT = 3, PAGE_WIDE = 4, PAGE_FORECAST = 5, PAGE_DATES = 6, PAGE_NONE = 7, PAGE_FOOTBALL = 8, PAGE_F1 = 9;
 
 void registerWebRoutes() {
   server.on("/", HTTP_GET, handleHomePage);
@@ -30,6 +33,7 @@ void registerWebRoutes() {
   server.on(F("/configureforecast"), HTTP_GET, handleForecastConfigure);
   server.on(F("/configuredates"), HTTP_GET, handleDatesConfigure);
   server.on(F("/configurefootball"), HTTP_GET, handleFootballConfigure);
+  server.on(F("/configuref1"), HTTP_GET, handleF1Configure);
   server.on("/configureoctoprint", HTTP_GET, handleOctoprintConfigure);
   server.on("/configurewideclock", HTTP_GET, handleWideClockConfigure);
   server.on("/api/status", HTTP_GET, handleApiStatus);
@@ -40,6 +44,7 @@ void registerWebRoutes() {
   server.on(F("/saveforecast"), HTTP_POST, handleSaveForecast);
   server.on(F("/savedates"), HTTP_POST, handleSaveDates);
   server.on(F("/savefootball"), HTTP_POST, handleSaveFootball);
+  server.on(F("/savef1"), HTTP_POST, handleSaveF1);
   server.on("/saveoctoprint", HTTP_POST, handleSaveOctoprint);
   server.on("/savewideclock", HTTP_POST, handleSaveWideClock);
 
@@ -48,6 +53,7 @@ void registerWebRoutes() {
   server.on(F("/testalert"), HTTP_POST, handleTestAlert);
   server.on(F("/testdate"), HTTP_POST, handleTestDate);
   server.on(F("/testfootball"), HTTP_POST, handleTestFootball);
+  server.on(F("/testf1"), HTTP_POST, handleTestF1);
   server.on("/display", HTTP_POST, handleDisplay);
   server.on("/restart", HTTP_POST, handleRestart);
   server.on("/systemreset", HTTP_POST, handleSystemReset);
@@ -117,6 +123,7 @@ void pageStart(const __FlashStringHelper* title, uint8_t current, int refreshSec
   menuLink(PSTR("/configureforecast"), PSTR("🌦️"), T(T_NAV_FORECAST), current == PAGE_FORECAST);
   menuLink(PSTR("/configuredates"), PSTR("🎂"), T(T_NAV_DATES), current == PAGE_DATES);
   menuLink(PSTR("/configurefootball"), PSTR("⚽"), T(T_NAV_FOOTBALL), current == PAGE_FOOTBALL);
+  menuLink(PSTR("/configuref1"), PSTR("🏁"), T(T_NAV_F1), current == PAGE_F1);
   menuLink(PSTR("/configurenews"), PSTR("📰"), T(T_NAV_NEWS), current == PAGE_NEWS);
   menuLink(PSTR("/configureoctoprint"), PSTR("🖨️"), PSTR("OctoPrint"), current == PAGE_OCTOPRINT);
   if (numberOfHorizontalDisplays >= 8) {
@@ -378,6 +385,10 @@ void handleHomePage() {
 
   if (FOOTBALL_ENABLED) {
     footballCard();
+  }
+
+  if (F1_ENABLED) {
+    f1Card();
   }
 
   // OctoPrint
@@ -1322,6 +1333,205 @@ void handleTestFootball() {
 }
 
 //************************************************************
+// Formula 1 (f1.ino, F1Client)
+//************************************************************
+
+// Home page card: the weekend followed, one line per session (f1WebSummary()).
+void f1Card() {
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_NAV_F1));
+  String title = f1WebTitle();
+  if (title.length()) {
+    html.p(PSTR(" · "));
+    html.e(title);
+  }
+  html.p(PSTR("</h2>"));
+  String summary = f1WebSummary();
+  if (summary.length() > 0) {
+    html.p(PSTR("<ol>"));
+    int start = 0;
+    while (start < (int)summary.length()) {
+      int end = summary.indexOf('\n', start);
+      if (end < 0) {
+        end = summary.length();
+      }
+      if (end > start) {
+        html.p(PSTR("<li>"));
+        html.e(summary.substring(start, end));
+        html.p(PSTR("</li>"));
+      }
+      start = end + 1;
+    }
+    html.p(PSTR("</ol>"));
+  }
+  html.p(PSTR("</section>"));
+}
+
+// listDrivers() hands the drivers over one by one while it reads ESPN's answer: they are
+// kept here (~0.8 KB, only while the page is written) to be listed by surname.
+#define F1_LIST_MAX 30
+struct F1DriverList {
+  uint8_t count;
+  struct {
+    uint32_t id;
+    char name[32];
+  } item[F1_LIST_MAX];
+};
+
+void addF1Driver(uint32_t id, const char* name, void* context) {
+  F1DriverList* list = (F1DriverList*)context;
+  if (list->count < F1_LIST_MAX) {
+    list->item[list->count].id = id;
+    strlcpy(list->item[list->count].name, name, sizeof(list->item[0].name));
+    list->count++;
+  }
+}
+
+// "Franco Colapinto" -> "Colapinto" (to sort the list)
+const char* f1Surname(const char* name) {
+  const char* space = strrchr(name, ' ');
+  return space ? space + 1 : name;
+}
+
+void handleF1Configure() {
+  pageStart(TF(T_NAV_F1), PAGE_F1, 0);
+  html.p(PSTR("<form id=ff method=post action=\"/savef1\"><section class=c><h2>"));
+  html.p(T(T_NAV_F1));
+  html.p(PSTR("</h2>"));
+  // The other sections fade out while the main switch is off (they keep their values).
+  html.p(PSTR("<label class=t><span>"));
+  html.p(T(T_F1_ENABLE));
+  html.p(PSTR("</span><input type=checkbox name=f1on onchange=\"document.getElementById('fx').style.opacity=this.checked?1:.45\""));
+  html.p(F1_ENABLED ? PSTR(" checked></label>") : PSTR("></label>"));
+  html.p(PSTR("<p class=m>"));
+  html.p(T(T_F1_NOTE));
+  html.p(PSTR("</p></section><div id=fx"));
+  html.p(F1_ENABLED ? PSTR(">") : PSTR(" style=opacity:.45>"));
+
+  // Driver: the drivers of the race of the weekend followed (or of ESPN's current one)
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_F1_DRIVER));
+  html.p(PSTR("</h2><label><span>"));
+  html.p(T(T_F1_DRIVER));
+  html.p(PSTR("</span><select name=driver>"));
+  option("", TF(T_F1_NO_DRIVER), F1_DRIVER_ID == 0);
+  F1DriverList* list = new (std::nothrow) F1DriverList();
+  bool listed = false;
+  bool found = false;
+  if (list) {
+    list->count = 0;
+    listed = f1Client.listDrivers(f1Wk.id, addF1Driver, list);
+    // by surname (insertion sort: ~22 drivers)
+    for (int i = 1; i < list->count; i++) {
+      for (int j = i; j > 0 && strcmp(f1Surname(list->item[j].name), f1Surname(list->item[j - 1].name)) < 0; j--) {
+        auto t = list->item[j];
+        list->item[j] = list->item[j - 1];
+        list->item[j - 1] = t;
+      }
+    }
+    for (int i = 0; i < list->count; i++) {
+      boolean selected = list->item[i].id == F1_DRIVER_ID;
+      found = found || selected;
+      option(String(list->item[i].id), list->item[i].name, selected);
+    }
+    delete list;
+  }
+  // The saved driver stays choosable when ESPN did not answer (or no longer lists it), so
+  // saving the page never drops it by accident.
+  if (F1_DRIVER_ID != 0 && !found) {
+    option(String(F1_DRIVER_ID), F1_DRIVER_NAME != "" ? F1_DRIVER_NAME : String(F1_DRIVER_ID), true);
+  }
+  html.p(PSTR("</select></label>"));
+  if (!listed) {
+    html.p(PSTR("<p class=d>"));
+    html.p(T(T_F1_DRIVERS_FAILED));
+    html.e(list ? f1Client.getError() : String(F("memory")));
+    html.p(PSTR("</p>"));
+  }
+  // The name of the driver is saved with its id: the script below copies the text of the
+  // chosen <option> here when the form is sent.
+  html.p(PSTR("<input type=hidden name=drivername value=\""));
+  html.e(F1_DRIVER_NAME);
+  html.p(PSTR("\"><p class=m>"));
+  html.p(T(T_F1_DRIVER_NOTE));
+  html.p(PSTR("</p></section>"));
+
+  // Events, each with a "Try" button (requestF1Try: 0 race start, 1 pole, 2 winner, 3 next)
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_F1_EVENTS));
+  html.p(PSTR("</h2>"));
+  tryRow(PSTR("f1start"), T(T_F1_START), F1_START, PSTR("/testf1?n="), 0);
+  tryRow(PSTR("f1pole"), T(T_F1_POLE), F1_POLE, PSTR("/testf1?n="), 1);
+  tryRow(PSTR("f1win"), T(T_F1_WINNER), F1_WINNER, PSTR("/testf1?n="), 2);
+  checkboxRow(PSTR("f1sprint"), T(T_F1_SPRINT), F1_FOLLOW_SPRINT);
+  checkboxRow(PSTR("f1beep"), T(T_F1_BEEP), F1_BEEP);
+  html.p(PSTR("</section>"));
+
+  html.p(PSTR("<section class=c><h2>"));
+  html.p(T(T_F1_SCROLL));
+  html.p(PSTR("</h2>"));
+  tryRow(PSTR("f1next"), T(T_F1_NEXT), F1_NEXT, PSTR("/testf1?n="), 3);
+  checkboxRow(PSTR("f1count"), T(T_F1_COUNTDOWN), F1_COUNTDOWN);
+  checkboxRow(PSTR("f1result"), T(T_F1_RESULT), F1_RESULT);
+  html.p(PSTR("</section></div>"));
+  saveButton();
+  html.p(PSTR("<script>document.getElementById('ff').onsubmit=function(){"
+              "var s=this.driver;this.drivername.value=s.value?s.options[s.selectedIndex].text:''}</script>"));
+  tryScript();
+  pageEnd();
+}
+
+void handleSaveF1() {
+  F1_ENABLED = server.hasArg(F("f1on"));
+  String driver = argText(F("driver"));
+  driver.trim();
+  bool digits = driver.length() <= 9;  // ESPN ids are short; 9 digits always fit in 32 bits
+  for (unsigned int i = 0; i < driver.length(); i++) {
+    if (!isDigit(driver.charAt(i))) {
+      digits = false;
+    }
+  }
+  if (digits) {  // (anything else keeps the saved driver)
+    uint32_t id = strtoul(driver.c_str(), nullptr, 10);  // "" -> 0: no driver
+    String name = argText(F("drivername"));
+    name.trim();
+    cutUtf8(name, 40);
+    if (id == 0) {
+      name = "";
+    } else if (name == "" && id == F1_DRIVER_ID) {
+      name = F1_DRIVER_NAME;  // (sent without JavaScript: same driver, same name)
+    }
+    F1_DRIVER_ID = id;
+    F1_DRIVER_NAME = name;
+  }
+  F1_START = server.hasArg(F("f1start"));
+  F1_POLE = server.hasArg(F("f1pole"));
+  F1_WINNER = server.hasArg(F("f1win"));
+  F1_FOLLOW_SPRINT = server.hasArg(F("f1sprint"));
+  F1_BEEP = server.hasArg(F("f1beep"));
+  F1_NEXT = server.hasArg(F("f1next"));
+  F1_COUNTDOWN = server.hasArg(F("f1count"));
+  F1_RESULT = server.hasArg(F("f1result"));
+  writeCityIds();
+  f1SettingsChanged();
+  redirectTo(F("/configuref1?ok"));
+}
+
+// "Try" buttons (?n= 0 race start, 1 pole, 2 winner, 3 next session): loop() plays it as soon
+// as it can (204), or 409 when the display is off.
+void handleTestF1() {
+  String which = server.arg("n");
+  if (which.length() != 1 || which.charAt(0) < '0' || which.charAt(0) > '3') {
+    server.send(400, "text/plain", "");
+    return;
+  }
+  if (displayOn) {
+    requestF1Try(which.charAt(0) - '0');
+  }
+  server.send(displayOn ? 204 : 409, "text/plain", "");
+}
+
+//************************************************************
 // Firmware update
 //************************************************************
 
@@ -1652,6 +1862,9 @@ void handleApiStatus() {
 
   JsonObject fb = doc["football"].to<JsonObject>();
   footballStatusJson(fb);
+
+  JsonObject f1 = doc["f1"].to<JsonObject>();
+  f1StatusJson(f1);
 
   JsonObject octoprint = doc["octoprint"].to<JsonObject>();
   octoprint["enabled"] = OCTOPRINT_ENABLED;
