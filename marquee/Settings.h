@@ -66,8 +66,9 @@ boolean IS_24HOUR = true; // 23:00 millitary 24 hour clock
 boolean IS_PM = false; // Show PM indicator on Clock when in AM/PM mode
 const int WEBSERVER_PORT = 80; // The port you can access this device on over HTTP
 const boolean WEBSERVER_ENABLED = true;  // Device will provide a web interface via http://[ip]:[port]/
-int minutesBetweenDataRefresh = 15;  // Time in minutes between data refresh (default 15 minutes)
-int minutesBetweenScrolling = 1; // Time in minutes between scrolling data (default 1 minutes and max is 10)
+int minutesBetweenDataRefresh = 15;  // Time in minutes between data refresh (10 to 60, every 5)
+int minutesBetweenScrolling = 15; // Time in minutes between scrolling texts (10 to 60, every 5)
+const int MINUTES_MIN = 10, MINUTES_MAX = 60, MINUTES_STEP = 5;  // range of both settings
 int displayScrollSpeed = 25; // In milliseconds -- Configurable by the web UI (slow = 35, normal = 25, fast = 15, very fast = 5)
 boolean flashOnSeconds = true; // when true the : character in the time will flash on and off as a seconds indicator
 

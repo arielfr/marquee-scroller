@@ -685,6 +685,15 @@ boolean footballLoop() {
   return false;
 }
 
+// True once the first download of the fixtures after boot was done (answered or failed: a
+// failure schedules the retry later), or when football is off. The first text waits for it.
+boolean footballFirstLoadDone() {
+  if (!FOOTBALL_ENABLED || FOOTBALL_TEAM_ID == 0) {
+    return true;
+  }
+  return fbRestoreDone && time(nullptr) < fbFixturesDue;
+}
+
 // The web page saved the settings: the fixtures are downloaded again (and everything about
 // the previous team is forgotten when the team changed).
 void footballSettingsChanged() {

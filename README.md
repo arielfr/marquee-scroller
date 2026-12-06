@@ -26,16 +26,26 @@ Everything is configured from a web page served by the clock itself at
 
 ### The scrolling text
 
-Every few minutes (you choose how often) a text goes by, in this order. Each part can be
-turned on or off, and most have an animated icon:
+Every few minutes ("Text every (min)": 10 to 60) a text goes by in five parts, always in
+this order: **Clima → Noticias → Fútbol → F1 → 3D** (OctoPrint). Two sweeps of light
+over the clock announce it (on the hour, the hour's sweep is one of them). Before each part, the line of light crosses the display and
+leaves the part's name behind; the name stays a moment (a name wider than the display
+slides to show its end) and a second sweep takes it away. A part with nothing to say is skipped, name and all.
 
-| Part | Example | Icon |
+After the clock starts, the first text waits until every source had its first download:
+weather, forecast and news, football, Formula 1 and OctoPrint. A source that failed is left
+out of that text and tried again later; without WiFi or NTP the text goes anyway after 3
+minutes. From then on "Text every (min)" decides when the text goes by, and "Data every
+(min)" (also 10 to 60) when the weather, forecast and news are downloaded again.
+
+Each item can be turned on or off, and most have an animated icon. Items without a part in
+brackets are weather (Clima):
+
+| Item (part) | Example | Icon |
 |---|---|---|
-| Special date (that day only) | "¡Feliz Navidad!" | Tree, fireworks, π, sun / snow, pumpkin, cake |
-| Forecast alerts | "Lluvia en 40 minutos, llevá paraguas" | Rain, sun, storm, wind, snowflake, thermometer |
-| Football | "Rosario Central 0-1 Boca 23'", "Boca ganó 2-1 a Rosario Central", "Hoy 22:00: Rosario Central vs Boca" | Rolling ball |
-| Formula 1 | "Pole: Hadjar (2° Antonelli, 3° Russell) - Colapinto 13°", "GP de Abu Dabi: Carrera mañana 10:00, larga desde la pole Hadjar", "Carrera en curso, vuelta 34: 1° Norris…", "Ganó Norris el GP de Abu Dabi (2° Verstappen, 3° Hadjar)" | Waving checkered flag |
-| Today / tomorrow | "Mañana: nublado, 16/29°C" (22:00 to midnight; today's from 6 to 10) | — |
+| Special date, that day only (Clima) | "¡Feliz Navidad!" | Tree, fireworks, π, sun / snow, pumpkin, cake |
+| Forecast alerts (Clima) | "Lluvia en 40 minutos, llevá paraguas" | Rain, sun, storm, wind, snowflake, thermometer |
+| Today / tomorrow (Clima) | "Mañana: nublado, 16/29°C" (22:00 to midnight; today's from 6 to 10) | — |
 | Date | "Viernes 4 Dic" | — |
 | City | "Montevideo" | — |
 | Temperature | "17C" | Thermometer filled up to the temperature |
@@ -46,9 +56,11 @@ turned on or off, and most have an animated icon:
 | Pressure | "Presión: 1022mb" | — |
 | Sunrise or sunset | "Atardecer 19:45" (only the next one) | Sun rising or setting over the horizon |
 | Moon phase | "Luna menguante" | The moon as it looks tonight (mirrored in the southern hemisphere) |
-| Your message | up to 60 characters | Beating heart |
-| News | "Infobae: …" | Newspaper being written |
-| OctoPrint | "benchy.gcode (42%)" | Print head moving |
+| Your message (Clima) | up to 60 characters | Beating heart |
+| News (Noticias) | "Infobae: …" | Newspaper being written |
+| Football (Fútbol) | "Rosario Central 0-1 Boca 23'", "Boca ganó 2-1 a Rosario Central", "Hoy 22:00: Rosario Central vs Boca" | Rolling ball |
+| Formula 1 (F1) | "Pole: Hadjar (2° Antonelli, 3° Russell) - Colapinto 13°", "GP de Abu Dabi: Carrera mañana 10:00, larga desde la pole Hadjar", "Carrera en curso, vuelta 34: 1° Norris…", "Ganó Norris el GP de Abu Dabi (2° Verstappen, 3° Hadjar)" | Waving checkered flag |
+| OctoPrint (3D), while printing | "benchy.gcode (42%)" | Print head moving |
 
 The display shows letters without accents (á → a, ñ → n). Errors scroll with a warning
 sign, or a "no WiFi" sign when the connection is down.
@@ -312,7 +324,8 @@ Formula 1 request needs ~2.5 KB while it runs).
 
 | File | |
 |---|---|
-| `marquee.ino` | Setup, main loop, clock drawing, scrolling text, night mode, settings file |
+| `marquee.ino` | Setup, main loop, clock drawing, the scroll engine, night mode, settings file |
+| `text.ino`, `ScrollText.h` | The scrolling text: its parts and their order (the `SOURCES` table), the separator, the first text after boot. To add a source: a text function, a first-load function, a title (`D_SEC_xxx`) and one row in `SOURCES` |
 | `boot.ino` | Start-up animation |
 | `web.ino` | Web pages, forms, actions and the status API |
 | `alerts.ino` | Forecast alerts and summaries, the beep of new alerts |

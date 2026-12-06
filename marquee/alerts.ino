@@ -25,7 +25,7 @@ uint8_t alertCount = 0;
 uint8_t alertsAnnounced = 0;           // alerts that already beeped
 uint32_t alertLastSeen[AL_COUNT] = {0};
 
-// What the next scroll needs before the text (set by buildScrollMessage)
+// What the next scroll needs before the text (set by weatherScrollText)
 uint8_t pendingNewAlerts = 0;          // alerts in the next text that never beeped
 
 //************************************************************
@@ -204,7 +204,7 @@ uint8_t newAlerts() {
 }
 
 // Alerts and summaries at the start of the scrolling text. Also notes which alerts are new
-// (they beep in showScroll()).
+// (they beep in beepNewAlerts()).
 String forecastScrollText() {
   evaluateAlerts();
   String text;
@@ -235,14 +235,13 @@ String forecastScrollText() {
 // Beep for new alerts
 //************************************************************
 
-// Scrolls msg; a short beep first if it brings an alert that never beeped.
-void showScroll(const String& msg) {
+// A short beep before the scrolling text if it brings an alert that never beeped.
+void beepNewAlerts() {
   if (pendingNewAlerts != 0 && ALERT_BEEP) {
     alertBeep();
   }
   alertsAnnounced |= pendingNewAlerts;
   pendingNewAlerts = 0;
-  startScroll(msg);
 }
 
 void alertBeep() {

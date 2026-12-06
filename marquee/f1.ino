@@ -564,6 +564,19 @@ boolean f1Loop() {
   return false;
 }
 
+// True once the first downloads after boot were done (calendar, and the weekend when there
+// is one; answered or failed: a failure schedules the retry later), or when F1 is off.
+boolean f1FirstLoadDone() {
+  if (!F1_ENABLED) {
+    return true;
+  }
+  uint32_t now = time(nullptr);
+  if (now >= f1CalendarDue) {
+    return false;
+  }
+  return f1Wk.id == 0 || now < f1WeekendDueAt(now);  // (f1Loop() picks the weekend)
+}
+
 // The web page saved the settings: everything is downloaded again. Another driver: the next
 // answer is only the starting point (its positions belong to the driver chosen before).
 void f1SettingsChanged() {

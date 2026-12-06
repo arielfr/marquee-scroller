@@ -583,20 +583,24 @@ void handleConfigure() {
   html.p(PSTR("</select></label><label><span>"));
   html.p(T(T_DATA_EVERY));
   html.p(PSTR("</span><select name=refresh>"));
-  const int refreshOptions[] = {5, 10, 15, 20, 30, 60};
-  for (int minutes : refreshOptions) {
-    option(String(minutes), String(minutes), minutesBetweenDataRefresh == minutes);
-  }
+  minuteOptions(minutesBetweenDataRefresh);
   html.p(PSTR("</select></label><label><span>"));
   html.p(T(T_TEXT_EVERY));
-  html.p(PSTR("</span><input type=number name=refreshDisplay min=1 max=10 value="));
-  html.n(minutesBetweenScrolling);
-  html.p(PSTR("></label></div><p class=m>"));
+  html.p(PSTR("</span><select name=refreshDisplay>"));
+  minuteOptions(minutesBetweenScrolling);
+  html.p(PSTR("</select></label></div><p class=m>"));
   html.p(T(T_SCHEDULE_NOTE));
   html.p(PSTR("</p></section>"));
 
   saveButton();
   pageEnd();
+}
+
+// <option>s of the "every (min)" dropdowns: 10 to 60, every 5 minutes.
+void minuteOptions(int selected) {
+  for (int minutes = MINUTES_MIN; minutes <= MINUTES_MAX; minutes += MINUTES_STEP) {
+    option(String(minutes), String(minutes), selected == minutes);
+  }
 }
 
 void handleLocations() {

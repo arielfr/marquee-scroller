@@ -219,6 +219,12 @@ extern uint8_t uiLang;
   /* display (LED matrix) */ \
   X(D_HELLO, "hola", "hello") \
   X(D_GOOD_NIGHT, "Buenas noches", "Good night") \
+  /* titles of the parts of the scrolling text (separator) */ \
+  X(D_SEC_WEATHER, "Clima", "Weather") \
+  X(D_SEC_NEWS, "Noticias", "News") \
+  X(D_SEC_FOOTBALL, "Fútbol", "Football") \
+  X(D_SEC_F1, "F1", "") \
+  X(D_SEC_PRINTER, "3D", "") \
   X(D_MERRY_XMAS, "¡Feliz Navidad!", "Merry Christmas!") \
   X(D_HAPPY_NEW_YEAR, "¡Feliz {}!", "Happy {}!") \
   X(D_PI_DAY, "¡Feliz Día de π! π = 3,14159265358979", "Happy Pi Day! π = 3.14159265358979") \

@@ -29,6 +29,7 @@
 #include "I18n.h"
 #include "FootballClient.h"
 #include "F1Client.h"
+#include "ScrollText.h"
 
 #define VERSION "3.0"
 
@@ -265,6 +266,9 @@ void loop() {
   if (runPendingF1()) {
     return;  // race event once the text has gone by, or "Try" (f1.ino)
   }
+  if (!scrolling && nextScrollPart()) {
+    return;  // the next part of the scrolling text started, after its separator (text.ino)
+  }
   if (scrolling) {
     // The text uses the whole display: advance it and come back on the next pass.
     scrollStep();
@@ -293,6 +297,10 @@ void loop() {
     }
   }
 
+  if (runFirstText()) {
+    return;  // the first text after boot, once every source had its first load (text.ino)
+  }
+
   if (lastMinute != zeroPad(minute())) {
     lastMinute = zeroPad(minute());
     if (displayOn) {
@@ -312,111 +320,29 @@ void loop() {
 
     // Nothing to scroll while the display is off (night mode)
     if (displayOn) {
+      uint8_t swept = 0;  // the sweep of the hour counts as one of the text's (text.ino)
       if (HOUR_SWEEP && minute() == 0 && clockIsSet()) {
         drawClock();   // the new hour rolls in first
         hourSweep();
+        swept = 1;
       }
       if (weatherClient.getError() != "") {
         startScroll(errorText(weatherClient.getError()));
         return;
       }
       // Special date: at 00:00 right away, and its animation before every text of the day
-      uint8_t party = celebrationsToday();
-      boolean midnight = party != 0 && hour() == 0 && minute() == 0;
-      displayRefreshCount--;
-      if (displayRefreshCount <= 0 || midnight) {
-        displayRefreshCount = minutesBetweenScrolling;
-        if (party != 0) {
-          playCelebrations(party);
+      boolean midnight = celebrationsToday() != 0 && hour() == 0 && minute() == 0;
+      if (firstTextShown()) {  // until then runFirstText() decides when (text.ino)
+        displayRefreshCount--;
+        if (displayRefreshCount <= 0 || midnight) {
+          startScrollText(swept);
+          return;
         }
-        showScroll(buildScrollMessage());
-        return;
       }
     }
   }
 
   drawClock();
-}
-
-// The text that scrolls every "Minutes Between Scrolling": weather, message, news, OctoPrint.
-String buildScrollMessage() {
-  String temperature = weatherClient.getTempRounded(0);
-  String description = weatherClient.getDescription(0);
-
-  String msg;
-  msg.reserve(256);
-  msg += F(" ");
-  msg += celebrationGreetings(celebrationsToday());  // the greeting of the day goes first
-  msg += forecastScrollText();  // alerts and the today / tomorrow summary (alerts.ino)
-  msg += footballScrollText();  // live score, today's result, next match (football.ino)
-  msg += f1ScrollText();        // session being driven, results of the day, next sessions (f1.ino)
-
-  if (SHOW_DATE) {
-    msg += TF(dayId(weekday()));
-    if (uiLang == LANG_EN) {
-      msg += String(F(", ")) + TF(monthId(month())) + F(" ") + day() + F("  ");
-    } else {
-      msg += String(F(" ")) + day() + F(" ") + TF(monthId(month())) + F("  ");
-    }
-  }
-
-  if (SHOW_CITY) {
-    msg += weatherClient.getCity(0) + F("  ");
-  }
-
-  msg += iconText(ICON_TEMPERATURE) + temperature + getTempSymbol() + F("  ");
-
-  //show high/low temperature
-  if (SHOW_HIGHLOW) {
-    msg += String(TF(D_MAXMIN)) + weatherClient.getHigh(0) + F("/") + weatherClient.getLow(0) + "" + getTempSymbol() + F("  ");
-  }
-
-  if (SHOW_CONDITION) {
-    msg += iconText(weatherIcon(weatherClient.getIcon(0))) + description + F("  ");
-  }
-  if (SHOW_HUMIDITY) {
-    msg += iconText(ICON_HUMIDITY) + TF(D_HUMIDITY) + weatherClient.getHumidityRounded(0) + F("%  ");
-  }
-  if (SHOW_WIND) {
-    msg += iconText(ICON_WIND_ARROW) + TF(D_WIND) + weatherClient.getDirectionText(0) + F(" @ ") + weatherClient.getWindRounded(0) + "" + getSpeedSymbol() + F("  ");
-  }
-  //line to show barometric pressure
-  if (SHOW_PRESSURE) {
-    msg += String(TF(D_PRESSURE)) + weatherClient.getPressure(0) + getPressureSymbol() + F("  ");
-  }
-  msg += skyScrollText();  // sunrise / sunset and moon phase, as part of the weather
-
-  if (marqueeMessage != "") {
-    msg += iconText(ICON_HEART) + marqueeMessage + F("  ");
-  }
-
-  if (NEWS_ENABLED && newsClient.count() > 0) {
-    // a newspaper before each headline
-    msg += F("  ") + iconText(ICON_NEWS);
-    if (NEWS_PREFIX && newsLabel != "") {
-      msg += newsLabel + F(": ");
-    }
-    if (NEWS_ALL) {
-      for (int i = 0; i < newsClient.count(); i++) {
-        if (i > 0) {
-          msg += F("   ") + iconText(ICON_NEWS);
-        }
-        msg += newsClient.getTitle(i);
-      }
-    } else {
-      if (newsIndex >= newsClient.count()) {
-        newsIndex = 0;
-      }
-      msg += newsClient.getTitle(newsIndex);
-      newsIndex += 1;
-    }
-    msg += F("  ");
-  }
-  if (OCTOPRINT_ENABLED && printerClient.isPrinting()) {
-    msg += String(F("  ")) + iconText(ICON_PRINTER) + printerClient.getFileName() + F(" ");
-    msg += String(F("(")) + printerClient.getProgressCompletion() + F("%)  ");
-  }
-  return msg;
 }
 
 // Draws the clock, but only when what it shows changed (time, blinking ":", PM dot,
@@ -466,15 +392,20 @@ void hourSweep() {
   String face = clockFace();
   for (int x = -3; x <= matrix.width(); x++) {
     paintCentered(face, true);
-    matrix.fillRect(x, 0, 2, 8, HIGH);   // the band
-    for (int r = 0; r < 8; r += 2) {     // a sparkling edge behind it
-      matrix.drawPixel(x - 1, r + (x & 1), HIGH);
-    }
+    paintSweepBand(x);
     matrix.write();
     serviceWait(16);
   }
   paintCentered(face, true);
   matrix.write();
+}
+
+// The line of light of the sweeps (hourSweep(), the separators of text.ino) at column x.
+void paintSweepBand(int x) {
+  matrix.fillRect(x, 0, 2, 8, HIGH);   // the band
+  for (int r = 0; r < 8; r += 2) {     // a sparkling edge behind it
+    matrix.drawPixel(x - 1, r + (x & 1), HIGH);
+  }
 }
 
 // Night mode fade: the clock appears (in) or disappears (out) LED by LED in random order while
@@ -749,6 +680,7 @@ void enableDisplay(boolean enable) {
   } else {
     matrix.shutdown(true);
     scrolling = false;
+    clearScrollParts();
     Serial.println(String(F("El Display fue apagado: ")) + String(now()));
     displayOffEpoch = lastEpoch;
   }
@@ -1300,16 +1232,19 @@ void paintClockExtras() {
   }
 }
 
+// "Every (min)" settings: 10 to 60, rounded to a multiple of 5 (old values like 1 or 7 too).
+int validMinutes(int minutes) {
+  minutes = constrain(minutes, MINUTES_MIN, MINUTES_MAX);
+  return (minutes + MINUTES_STEP / 2) / MINUTES_STEP * MINUTES_STEP;
+}
+
 // Keep numeric settings in safe ranges. Called before saving and after loading conf.txt,
 // so a bad value (e.g. scrollspeed=-1, which made delay() wait ~49 days) can't hang the clock.
 void sanitizeSettings() {
   displayScrollSpeed = constrain(displayScrollSpeed, 5, 100);
   displayIntensity = constrain(displayIntensity, 0, 15);
-  if (minutesBetweenDataRefresh <= 0) {
-    minutesBetweenDataRefresh = 15;
-  }
-  minutesBetweenDataRefresh = constrain(minutesBetweenDataRefresh, 5, 60);
-  minutesBetweenScrolling = constrain(minutesBetweenScrolling, 1, 10);
+  minutesBetweenDataRefresh = validMinutes(minutesBetweenDataRefresh);
+  minutesBetweenScrolling = validMinutes(minutesBetweenScrolling);
   if (NEWS_HOURS != 1 && NEWS_HOURS != 3 && NEWS_HOURS != 6 && NEWS_HOURS != 12 && NEWS_HOURS != 24) {
     NEWS_HOURS = 3;
   }
